@@ -33,6 +33,11 @@
 （快照 `getBlockState(pos).isAir`），`fillOres` 仍保留"爆炸后为空气"的二次检查；
 这样抗爆方块（仍是原方块）与原本的空气都不会被动。
 
+**2026-11-28 已修复**：另发现 `explode()` 返回 `int`，原 `@Inject` 用了 `CallbackInfo`，
+运行时抛 `InvalidInjectionException: CallbackInfoReturnable is required`，
+闪电苦力怕一爆炸就导致服务端崩溃（23:09 日志）。已改为
+`CallbackInfoReturnable<Integer>`，并同时按上面的修法筛掉爆炸前就是空气的位置。
+
 ### 2. 渔者之幸：钓饵 III 实际只有 3 tick 的等待缩减（中）
 
 - 中：钓鱼自带钓饵 III 与海之眷顾 III；每次钓起额外有 50% 概率得到一个鹦鹉螺壳。
