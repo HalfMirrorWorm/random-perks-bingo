@@ -32,7 +32,8 @@ public class WallbreakerDropMixin {
 
     @Inject(
             method = "getDrops(Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/server/level/ServerLevel;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/entity/BlockEntity;Lnet/minecraft/world/entity/Entity;Lnet/minecraft/world/item/ItemInstance;)Ljava/util/List;",
-            at = @At("RETURN")
+            at = @At("RETURN"),
+            cancellable = true
     )
     private static void randomperks$bedrockDrop(
             BlockState state, ServerLevel world, BlockPos pos, BlockEntity blockEntity,

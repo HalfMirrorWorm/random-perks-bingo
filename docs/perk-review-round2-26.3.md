@@ -185,3 +185,17 @@ base 5.0、每级 +5.0 → **钓饵 III = 15 秒 = 300 tick**。所以未附魔�
 
 已按前一轮结论保持现状、本轮不重复提出的：灵魂出窍（#31）、开摆（#32）、
 区区描述（#33）、马来的跨局残留（#34）。其余词条的描述、数值、触发条件与清理路径未发现新的不一致。
+
+## 六、追加修复（2026-11-28）
+
+**破壁人掉落基岩**：`WallbreakerDropMixin` 在 `Block.getDrops` 的 RETURN 注入里
+`cir.setReturnValue(drops)`，但 `@Inject` 漏了 `cancellable = true`。服务端实测日志：
+
+```
+org.spongepowered.asm.mixin.injection.callback.CancellationException:
+The call getDrops is not cancellable.
+ at ... Block.handler$...$randomperks$bedrockDrop(Block.java:2236)
+```
+
+结果是破块 packet 处理失败、基岩不掉落。已补上 `cancellable = true`，
+并把描述改为"基岩可以像黑曜石一样被挖掘，挖掉后会掉落基岩。"

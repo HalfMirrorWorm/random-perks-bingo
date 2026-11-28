@@ -450,7 +450,7 @@
   "random-perks-bingo.perk.harvest_slow_chewing.name": "细嚼慢咽",
   "random-perks-bingo.perk.harvest_slow_chewing.desc": "进食食物期间, 受到的伤害 -75%。",
   "random-perks-bingo.perk.delver_wallbreaker.name": "破壁人",
-  "random-perks-bingo.perk.delver_wallbreaker.desc": "基岩可以像黑曜石一样被挖掘。",
+  "random-perks-bingo.perk.delver_wallbreaker.desc": "基岩可以像黑曜石一样被挖掘，挖掉后会掉落基岩。",
   "random-perks-bingo.perk.delver_carefree_sleep.name": "无忧的安眠",
   "random-perks-bingo.perk.delver_carefree_sleep.desc": "你的床的爆炸范围翻倍, 伤害变为 1.5 倍。",
   "random-perks-bingo.message.version_mismatch": "随机词条模组版本不一致!\n服务端: %s\n客户端: %s",
