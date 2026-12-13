@@ -4,6 +4,7 @@ import com.randomperks.RandomPerksMod
 import com.randomperks.game.PerkGrantService
 import com.randomperks.game.PerkSession
 import com.randomperks.game.RewindService
+import com.randomperks.hook.BingoCardAccess
 import com.randomperks.lifecycle.BingoLifecycle
 import com.randomperks.perk.PerkContext
 import com.randomperks.perk.PerkRegistry
@@ -238,6 +239,8 @@ object PerkStatePersistence {
         }
         gameActive = true
 
+        // 连线属于 Bingo 棋盘，即使旧存档没有词条 NBT 也要恢复基准。
+        BingoCardAccess.restoreLineBaselines(bingo)
         val path = statePath(server) ?: return
         if (!Files.exists(path)) return
 

@@ -14,6 +14,7 @@ import com.randomperks.game.SharedFortuneService
 import com.randomperks.game.SoulOutService
 import com.randomperks.game.SwapService
 import com.randomperks.game.VerminSwarmService
+import com.randomperks.hook.BingoCardAccess
 import com.randomperks.hook.RandomPerksHooks
 import com.randomperks.perk.PerkContext
 import com.randomperks.server.ServerHolder
@@ -37,7 +38,8 @@ object BingoLifecycle {
         BingoEvents.GAME_STARTED.register { event ->
             if (currentGameId == event.id) {
                 // "继续游戏": 词条、特质、待选机会和逆转快照全部保留,
-                // 不重置、不重新发开局选择; 只把客户端状态重新同步一次。
+                // Bingo 会重新为各队分配棋盘，按续局时实际分配的棋盘同步连线。
+                RewindService.currentBingoState()?.let { BingoCardAccess.restoreLineBaselines(it) }
                 RewindService.resumeGame()
                 ServerHolder.server?.playerList?.players?.forEach {
                     PerkGrantService.syncAbilities(it)

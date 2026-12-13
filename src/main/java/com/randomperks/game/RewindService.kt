@@ -1,6 +1,7 @@
 package com.randomperks.game
 
 import com.randomperks.RandomPerksMod
+import com.randomperks.hook.BingoCardAccess
 import com.randomperks.lifecycle.BingoLifecycle
 import com.randomperks.perk.PerkContext
 import com.randomperks.perk.PerkRegistry
@@ -784,6 +785,8 @@ object RewindService {
         perkId: String,
     ) {
         BingoLifecycle.clearAllPerkState()
+        // restoreProgress 已还原棋盘，清空旧词条后再同步，否则基准会被一并清掉。
+        bingoState?.let { BingoCardAccess.restoreLineBaselines(it) }
 
         for (entry in snap.perks) {
             val state = PerkStateManager.getOrCreate(entry.uuid)

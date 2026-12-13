@@ -53,19 +53,22 @@ object RandomPerksHooks {
      * 不依赖 bingo 的 sendLineCaptured —— 那个只在游戏目标为 Lines 时调用。
      */
     fun onTeamLineCount(teamId: String, memberUuids: List<UUID>, currentLines: Int) {
-        val previous = lastLineCounts[teamId] ?: 0
-        lastLineCounts[teamId] = currentLines
-        val newLines = currentLines - previous
-        if (newLines <= 0) return
+        val newLines = recordLineCount(teamId, currentLines)
+        if (newLines == 0) return
 
         RandomPerksMod.logger.info(
             "[RandomPerks] team '{}' completed {} new line(s) ({} → {}) → {} member(s)",
-            teamId, newLines, previous, currentLines, memberUuids.size,
+            teamId, newLines, currentLines - newLines, currentLines, memberUuids.size,
         )
         PerkGrantService.onTeamLines(memberUuids, newLines)
     }
 
-    /** 格子丢失后同步基准 (不发放, 只防止重新完成同一条线时算错) */
+    internal fun recordLineCount(teamId: String, currentLines: Int): Int {
+        val previous = lastLineCounts.put(teamId, currentLines) ?: 0
+        return (currentLines - previous).coerceAtLeast(0)
+    }
+
+    /** 丢格或恢复棋盘时只同步基准，不发放奖励。 */
     fun updateLineBaseline(teamId: String, currentLines: Int) {
         lastLineCounts[teamId] = currentLines
     }

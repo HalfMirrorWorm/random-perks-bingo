@@ -9,4 +9,13 @@ import me.jfenn.bingo.common.state.BingoState
  */
 object BingoCardAccess {
     fun activeCardOptions(state: BingoState): BingoCardOptions = state.getActiveCard().options
+
+    /** 从各队实际使用的棋盘重建基准，已有连线不再发特质。 */
+    fun restoreLineBaselines(state: BingoState) {
+        RandomPerksHooks.resetLineCounts()
+        for (team in state.teams.values) {
+            val card = state.getCard(team) ?: continue
+            RandomPerksHooks.updateLineBaseline(team.id, card.getTeamScore(team).lines)
+        }
+    }
 }
