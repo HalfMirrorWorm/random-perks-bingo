@@ -6,8 +6,10 @@ import com.randomperks.network.PerkOptionData
 import com.randomperks.network.PlayerPerkList
 import com.randomperks.perk.PerkArchetype
 import com.randomperks.perk.PerkContext
+import com.randomperks.perk.PerkDefinition
 import com.randomperks.perk.PerkRarity
 import com.randomperks.perk.PerkRegistry
+import com.randomperks.perk.content.MythicPerks
 import com.randomperks.perk.content.TraitPerks
 import com.randomperks.roll.PerkExclusion
 import com.randomperks.roll.PerkRollBias
@@ -181,10 +183,10 @@ object PerkOfferService {
             return
         }
 
-        state.consumeOffer()
-        PerkHighRarityOffer.clearCurrent(state)
-        PerkStreakBonus.clearCurrent(state)
-        state.ownedPerks.add(perk)
+        if (!claimOffer(state, perk)) {
+            player.sendSystemMessage(RewindService.unavailableMessage(), true)
+            return
+        }
         com.randomperks.stats.PerkStatsService.recordPicked(perk.id)
         com.randomperks.recap.RecapService.recordPerkPick(player, perk.id)
         perk.onAcquire(PerkContext(player, state))
@@ -225,6 +227,16 @@ object PerkOfferService {
             "[RandomPerks] {} acquired perk {} ({}), {} choice(s) left",
             player.name.string, perk.id, perk.rarity, state.pendingChoices,
         )
+    }
+
+    /** 逆转时间必须立即生效，检查点就绪前保留原候选、保底和待选次数。 */
+    internal fun claimOffer(state: PlayerPerkState, perk: PerkDefinition): Boolean {
+        if (perk === MythicPerks.TimeRewind && !RewindService.canBegin) return false
+        state.consumeOffer()
+        PerkHighRarityOffer.clearCurrent(state)
+        PerkStreakBonus.clearCurrent(state)
+        state.ownedPerks.add(perk)
+        return true
     }
 
     /** 玩家请求查看词条列表 —— 下发**所有在线玩家**的, 客户端用 tab 页切换 */

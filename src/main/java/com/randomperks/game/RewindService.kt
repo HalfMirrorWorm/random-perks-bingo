@@ -10,8 +10,9 @@ import com.randomperks.state.PerkStateManager
 import com.randomperks.state.PlayerPerkState
 import me.jfenn.bingo.api.BingoEvents
 import me.jfenn.bingo.api.IBingoApi
-import me.jfenn.bingo.common.card.objective.BingoObjectiveCapture
+import me.jfenn.bingo.api.data.BingoGameStatus
 import me.jfenn.bingo.api.state.GameState
+import me.jfenn.bingo.common.card.objective.BingoObjectiveCapture
 import me.jfenn.bingo.common.state.BingoState
 import me.jfenn.bingo.common.team.BingoTeamKey
 import me.jfenn.bingo.common.team.TeamCompletedCard
@@ -58,7 +59,7 @@ import java.util.UUID
  * 「逆转时间」的数据层: **检查点 + 变更日志** 的伪回溯。
  *
  * <h2>记录</h2>
- * 开局记录一次检查点, 之后每进行 10 分钟再记录一次。检查点包含:
+ * 开局或重启恢复后，等非旁观玩家在线时记录首个检查点，之后每 10 分钟更新一次。检查点包含:
  * <ul>
  *   <li>Bingo 进度 (只拷贝会变的字段, 不序列化整份状态)</li>
  *   <li>每名在线玩家的完整 NBT (背包/生命/饥饿/效果/经验/位置)</li>
@@ -82,9 +83,6 @@ import java.util.UUID
  * 都不会被还原。
  */
 object RewindService {
-
-    /** 每局进行多久记录一次检查点 */
-    private const val CHECKPOINT_INTERVAL_TICKS = 20 * 60 * 10
 
     /** 触发后到真正回溯的倒计时 */
     private const val COUNTDOWN_TICKS = 20 * 10
@@ -224,16 +222,16 @@ object RewindService {
     @Volatile
     private var bingoState: BingoState? = null
 
-    @Volatile
-    private var capturing = false
+    private val schedule = RewindCheckpointSchedule()
 
     @Volatile
     private var restoring = false
 
-    private var nextCheckpointTick = 0
     private var pending: PendingRewind? = null
 
-    val isCapturing: Boolean get() = capturing
+    val isCapturing: Boolean get() = schedule.capturing
+    val canBegin: Boolean
+        get() = isCapturing && checkpoint != null && !restoring && pending == null && ServerHolder.server != null
 
     /** 当前 Bingo 状态 (BingoEvents.INIT 时反射拿到); 供持久化层判断"存档里是否还有一局在打" */
     fun currentBingoState(): BingoState? = bingoState
@@ -260,6 +258,7 @@ object RewindService {
     /** 服务器关闭: 清掉跨对局的缓存 */
     fun shutdown() {
         stopGame()
+        bingoState = null
         loadedBlockEntities.clear()
     }
 
@@ -288,6 +287,11 @@ object RewindService {
     // lifecycle
     // ------------------------------------------------------------------
 
+    /** 只安排恢复。首个检查点延至词条读档完成且有玩家在线的 tick 末。 */
+    fun afterRestart(status: BingoGameStatus) {
+        schedule.afterRestart(status)
+    }
+
     fun startGame() {
         val server = ServerHolder.server ?: return
         clearCaptureData()
@@ -295,10 +299,8 @@ object RewindService {
         pending = null
         restoring = false
         restoreJob = null
-        capturing = true
-        nextCheckpointTick = server.tickCount + CHECKPOINT_INTERVAL_TICKS
-        takeCheckpoint(server)
-        RandomPerksMod.logger.info("[Rewind] started checkpoint capture (interval {} min)", CHECKPOINT_INTERVAL_TICKS / 1200)
+        schedule.waitForFirstCheckpoint()
+        schedule.tick(server.tickCount) { takeCheckpoint(server) }
     }
 
     /**
@@ -306,7 +308,7 @@ object RewindService {
      * 不调用 [stopGame], 否则继续游戏后「逆转时间」就没有可回溯的检查点了。
      */
     fun pauseGame() {
-        capturing = false
+        schedule.stop()
         pending = null
     }
 
@@ -319,14 +321,13 @@ object RewindService {
             startGame()
             return
         }
-        capturing = true
+        schedule.resume(server.tickCount)
         restoring = false
         pending = null
-        nextCheckpointTick = server.tickCount + CHECKPOINT_INTERVAL_TICKS
     }
 
     fun stopGame() {
-        capturing = false
+        schedule.stop()
         restoring = false
         pending = null
         restoreJob = null
@@ -334,17 +335,18 @@ object RewindService {
         clearCaptureData()
     }
 
-    /** Called by the mythic perk as soon as it is acquired. */
+    fun unavailableMessage(): Component = Component.translatableWithFallback(
+        "random-perks-bingo.message.rewind_unavailable",
+        "【逆转时间】当前无法回溯，请稍后重试。",
+    )
+
+    /** 获得「逆转时间」时启动倒计时。 */
     fun begin(player: ServerPlayer, perkId: String) {
         val server = ServerHolder.server ?: return
-        if (!capturing || restoring || checkpoint == null) {
-            player.sendSystemMessage(Component.literal("【逆转时间】当前无法回溯时间。"), true)
+        if (!canBegin) {
+            player.sendSystemMessage(unavailableMessage(), true)
             return
         }
-        if (pending != null) {
-            return
-        }
-
         pending = PendingRewind(player.uuid, perkId, server.tickCount + COUNTDOWN_TICKS)
         broadcast(server, "【逆转时间】10 秒后，本局将回到最近一次记录点……")
     }
@@ -358,7 +360,7 @@ object RewindService {
 
         val current = pending
         if (current != null) {
-            if (!capturing) {
+            if (!isCapturing) {
                 pending = null
             } else {
                 val remaining = current.executeAtTick - server.tickCount
@@ -371,24 +373,15 @@ object RewindService {
             }
         }
 
-        if (!capturing) {
-            return
-        }
-
         // 倒计时期间不刷新检查点, 否则恰好跨过记录点时触发会几乎不退
-        if (pending == null && server.tickCount >= nextCheckpointTick) {
-            while (server.tickCount >= nextCheckpointTick) {
-                nextCheckpointTick += CHECKPOINT_INTERVAL_TICKS
-            }
-            takeCheckpoint(server)
-        }
+        if (pending == null) schedule.tick(server.tickCount) { takeCheckpoint(server) }
     }
 
     // ------------------------------------------------------------------
     // block journal (called from the mixin)
     // ------------------------------------------------------------------
 
-    fun shouldRecordBlockChange(): Boolean = capturing && !restoring && !journalTruncated
+    fun shouldRecordBlockChange(): Boolean = isCapturing && !restoring && !journalTruncated
 
     fun recordBlockChange(world: ServerLevel, pos: BlockPos, previous: BlockState) {
         val edits = blockEdits.getOrPut(world.dimension()) { HashMap() }
@@ -409,15 +402,18 @@ object RewindService {
     // checkpoint capture
     // ------------------------------------------------------------------
 
-    private fun takeCheckpoint(server: MinecraftServer) {
-        val live = bingoState ?: return
+    private fun takeCheckpoint(server: MinecraftServer): Boolean {
+        val live = bingoState ?: return false
+        if (server.playerList.players.none { !it.isSpectator }) return false
+        val players = capturePlayers(server)
+        if (players.none { server.playerList.getPlayer(it.uuid)?.isSpectator == false }) return false
         val now = System.currentTimeMillis()
         checkpoint = Checkpoint(
             time = now,
             ticks = server.tickCount,
             progress = captureProgress(live),
             perks = capturePerks(),
-            players = capturePlayers(server),
+            players = players,
             containers = captureContainers(),
             entities = captureEntities(server),
             looseEntities = captureLooseEntities(server),
@@ -427,6 +423,7 @@ object RewindService {
         blockEditCount = 0
         journalTruncated = false
         RandomPerksMod.logger.info("[Rewind] checkpoint stored")
+        return true
     }
 
     private fun captureProgress(live: BingoState) = ProgressSnapshot(
@@ -568,7 +565,7 @@ object RewindService {
         blockEdits.clear()
         blockEditCount = 0
 
-        capturing = false
+        schedule.stop()
         restoring = true
 
         // 显示用游戏 tick (暂停的墙钟时间不算 "几分钟前");

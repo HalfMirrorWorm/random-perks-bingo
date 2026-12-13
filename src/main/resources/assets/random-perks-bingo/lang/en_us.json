@@ -550,7 +550,8 @@
   "random-perks-bingo.perk.trait_12.name": "Mastery",
   "random-perks-bingo.perk.trait_12.desc": "Choose a perk archetype. Every 3 perks of that archetype you pick, your next normal perk offer will include a purple or gold perk of that archetype.",
   "random-perks-bingo.perk.trait_13.name": "Filter",
-  "random-perks-bingo.perk.trait_13.desc": "Choose a perk archetype; it will no longer appear in your perk offers."
+  "random-perks-bingo.perk.trait_13.desc": "Choose a perk archetype; it will no longer appear in your perk offers.",
+  "random-perks-bingo.message.rewind_unavailable": "Time Rewind is currently unavailable. Please try again later."
 }
 
 

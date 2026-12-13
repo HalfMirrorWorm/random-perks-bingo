@@ -4,6 +4,7 @@ import com.randomperks.RandomPerksMod
 import com.randomperks.network.PerkNetworking
 import com.randomperks.perk.PerkContext
 import com.randomperks.perk.PerkDefinition
+import com.randomperks.perk.content.MythicPerks
 import com.randomperks.perk.content.TraitPerks
 import com.randomperks.roll.PerkRollService
 import com.randomperks.server.ServerHolder
@@ -214,6 +215,8 @@ object PerkGrantService {
         val state = PerkStateManager.getOrCreate(player.uuid)
         val excluded = state.ownedPerks.mapTo(mutableSetOf()) { it.id }
         excluded.addAll(PerkStateManager.globallyOwnedMythicIds())
+        // 天赐会立即应用抽中的词条，记录点未就绪时改抽其他词条。
+        if (!RewindService.canBegin) excluded.add(MythicPerks.TimeRewind.id)
         state.pendingOffers.forEach { excluded.addAll(it) }
 
         val granted = mutableListOf<PerkDefinition>()

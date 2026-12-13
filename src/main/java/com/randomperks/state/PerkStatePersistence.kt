@@ -241,6 +241,8 @@ object PerkStatePersistence {
 
         // 连线属于 Bingo 棋盘，即使旧存档没有词条 NBT 也要恢复基准。
         BingoCardAccess.restoreLineBaselines(bingo)
+        // 同一局重启不会再发 GAME_STARTED。即使词条存档缺失，也要恢复检查点记录。
+        RewindService.afterRestart(running)
         val path = statePath(server) ?: return
         if (!Files.exists(path)) return
 
