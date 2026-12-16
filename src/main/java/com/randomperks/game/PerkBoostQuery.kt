@@ -6,6 +6,9 @@ import net.minecraft.world.entity.Entity
 import net.minecraft.world.entity.ai.attributes.AttributeModifier
 import net.minecraft.world.entity.ai.attributes.Attributes
 import net.minecraft.world.entity.player.Player
+import net.minecraft.world.food.FoodConstants
+import net.minecraft.world.food.FoodData
+import net.minecraft.world.food.FoodProperties
 import net.minecraft.world.entity.projectile.throwableitemprojectile.Snowball
 import net.minecraft.world.item.ItemStack
 import net.minecraft.tags.ItemTags
@@ -24,6 +27,16 @@ object PerkBoostQuery {
     /** 玩家是否持有"小鸟胃" (进食恢复翻倍) */
     fun hasEatBoost(player: Player): Boolean =
         PerkStateManager.get(player.uuid)?.hasPerk("harvest_gourmet") == true
+
+    /** 蛋糕给出的是饱和度系数，FoodProperties 需要饱和度点数。 */
+    fun cakeSlice(nutrition: Int, modifier: Float): FoodProperties =
+        FoodProperties(nutrition, FoodConstants.saturationByModifier(nutrition, modifier), false)
+
+    /** 原版已恢复一份。「小鸟胃」再恢复一份，沿用原版上限，返回结算后是否吃饱。 */
+    internal fun applyMealBonus(data: FoodData, food: FoodProperties, boosted: Boolean): Boolean {
+        if (boosted) data.eat(food)
+        return !data.needsFood()
+    }
 
     // ---- "村庄英雄": 交易不会让村民缺货 (由 VillageHeroTradeMixin 调用) ----
 

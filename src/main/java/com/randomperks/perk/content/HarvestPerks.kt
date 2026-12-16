@@ -258,8 +258,7 @@ object HarvestPerks {
 
     /** 绿 · 丰饶: **吃完一份食物时, 若饱食度已满**, 随机获得一种谜之炖菜的纯正面效果
      *  (时长是原版炖菜的 **2 倍**)。
-     *  —— 触发点由 ConsumableBoostMixin 注入原版 ConsumableComponent.finishConsumption,
-     *  此时食物已结算完毕 (含"小鸟胃"的翻倍); 判定沿用原版"饱食度满"的标准 (foodLevel >= 20)。 */
+     *  普通食物和蛋糕都在「小鸟胃」加成结算后判断是否吃饱。 */
     object BountifulMeal : PerkDefinition {
         override val id = "harvest_bountiful_meal"
         override val rarity = PerkRarity.GREEN
@@ -291,7 +290,7 @@ object HarvestPerks {
         }
     }
 
-    /** 蓝 · 丰饶: 食用任意食物时, 恢复的饥饿值与饱和度提升 100% (饥饿值向上取整, 效果由 ConsumableBoostMixin 实现) */
+    /** 蓝 · 丰饶: 食用任意食物时, 恢复的饥饿值与饱和度提升 100%。 */
     object Gourmet : PerkDefinition {
         override val id = "harvest_gourmet"
         override val rarity = PerkRarity.BLUE

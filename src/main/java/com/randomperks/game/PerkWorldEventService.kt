@@ -21,6 +21,7 @@ import net.minecraft.world.effect.MobEffects
 import net.minecraft.world.entity.monster.spider.Spider
 import net.minecraft.world.entity.animal.equine.AbstractHorse
 import net.minecraft.world.entity.animal.chicken.Chicken
+import net.minecraft.world.food.FoodProperties
 import net.minecraft.world.item.Item
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
@@ -212,8 +213,10 @@ object PerkWorldEventService {
         dispatch(player) { ctx, perk -> perk.onEquipmentChange(ctx) }
     }
 
-    /** 吃完一份食物 (由 ConsumableBoostMixin 注入原版 ConsumableComponent.finishConsumption 调用) */
-    fun dispatchFoodEaten(player: ServerPlayer) {
+    /** 物品和蛋糕共用同一结算顺序，先算「小鸟胃」，再判断「丰盛大餐」。 */
+    fun dispatchFoodEaten(player: ServerPlayer, food: FoodProperties) {
+        val boosted = PerkBoostQuery.hasEatBoost(player)
+        if (!PerkBoostQuery.applyMealBonus(player.foodData, food, boosted)) return
         dispatch(player) { ctx, perk -> perk.onFoodEaten(ctx) }
     }
 
