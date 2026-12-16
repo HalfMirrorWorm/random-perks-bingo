@@ -46,6 +46,7 @@ object SavageMagicService {
         Items.SMITHING_TABLE to VillagerProfession.TOOLSMITH,
         Items.SMOKER to VillagerProfession.BUTCHER,
         Items.CAULDRON to VillagerProfession.LEATHERWORKER,
+        Items.STONECUTTER to VillagerProfession.MASON,
     )
 
     fun register() {
