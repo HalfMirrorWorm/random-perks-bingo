@@ -2,6 +2,7 @@ package com.randomperks.game
 
 import com.randomperks.effect.PerkEffects
 import com.randomperks.state.PerkStateManager
+import com.randomperks.state.PlayerPerkState
 import net.minecraft.core.component.DataComponents
 import net.minecraft.nbt.CompoundTag
 import net.minecraft.server.level.ServerPlayer
@@ -40,12 +41,17 @@ object NyaAxeService {
     fun hasUsed(player: ServerPlayer): Boolean =
         PerkStateManager.get(player.uuid)?.memory?.get(USED_MEMORY_KEY) == "1"
 
-    /** 斧头真正命中目标、消耗耐久后调用 */
+    /** 命中已结算、原版即将扣除耐久时调用。 */
     fun onUsed(player: ServerPlayer) {
-        PerkStateManager.get(player.uuid)?.memory?.put(USED_MEMORY_KEY, "1")
-        // "净化"屏蔽了永久虚弱时不再施加
-        if (!PerkDownsideSuppression.isSuppressed(player, "artisan_nya_axe")) {
+        if (recordUse(PerkStateManager.get(player.uuid))) {
             PerkEffects.permanentEffect(player, MobEffects.WEAKNESS, 0)
         }
+    }
+
+    /** 记录本局已使用，返回是否应施加虚弱。「净化」只屏蔽惩罚。 */
+    internal fun recordUse(state: PlayerPerkState?): Boolean {
+        if (state == null) return true
+        state.memory[USED_MEMORY_KEY] = "1"
+        return !PerkDownsideSuppression.isSuppressed(state, "artisan_nya_axe")
     }
 }

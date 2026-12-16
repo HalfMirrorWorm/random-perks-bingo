@@ -19,7 +19,10 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(ItemStack.class)
 public class NyaAxeUseMixin {
 
-    @Inject(method = "postHurtEnemy", at = @At("TAIL"))
+    // 此时命中已结算。扣耐久后物品堆可能变空，无法再读取喵人斧的 CUSTOM_DATA。
+    @Inject(method = "postHurtEnemy", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/world/item/ItemStack;hurtAndBreak(ILnet/minecraft/world/entity/LivingEntity;"
+                    + "Lnet/minecraft/world/entity/EquipmentSlot;)V"))
     private void randomperks$applyNyaAxePenalty(
             LivingEntity target,
             LivingEntity attacker,
