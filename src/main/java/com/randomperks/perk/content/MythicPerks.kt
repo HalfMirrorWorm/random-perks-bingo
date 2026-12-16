@@ -5,9 +5,8 @@ import com.randomperks.game.PerkBoostQuery
 import com.randomperks.game.PerkApplicationHistory
 import com.randomperks.game.PerkCounterService
 import com.randomperks.game.PerkSession
+import com.randomperks.game.PerkTargets
 import com.randomperks.game.RewindService
-import com.randomperks.network.PerkNetworking
-import com.randomperks.network.PlayerTargetEntry
 import com.randomperks.perk.PerkArchetype
 import com.randomperks.perk.PerkContext
 import com.randomperks.perk.PerkDefinition
@@ -100,19 +99,13 @@ object MythicPerks {
         }
 
         private fun openPicker(player: ServerPlayer) {
-            val candidates = candidates(player)
-            if (candidates.isEmpty()) {
-                player.sendSystemMessage(Component.translatable("random-perks-bingo.message.hodgepodge_no_target"), true)
-                return
-            }
-            PerkNetworking.sendActionTargets(
-                player,
-                "hodgepodge",
-                candidates.map { PlayerTargetEntry(it.uuid, it.name.string) },
-            )
+            PerkTargets.openPicker(player, "hodgepodge", "random-perks-bingo.message.hodgepodge_no_target")
         }
 
-        /** 客户端在选择器里选中了一名玩家 → 把他背包里的每种物品各自换掉 */
+        internal fun occupiedSlots(hasItem: (Int) -> Boolean): MutableList<Int> =
+            (BACKPACK_START until BACKPACK_END).filterTo(mutableListOf(), hasItem)
+
+        /** 只替换主背包非空格的一半，奇数向上取整。 */
         fun handleTargetPick(player: ServerPlayer, uuid: UUID) {
             if (!PerkSession.isEnabled()) return
 
@@ -120,16 +113,23 @@ object MythicPerks {
             if (!state.hasPerk(id)) return
             if (state.usesRemaining(this) <= 0) return
 
-            // 校验: 必须是当下的合法候选 (防止客户端伪造 uuid)
-            val target = candidates(player).firstOrNull { it.uuid == uuid } ?: return
+            val target = PerkTargets.resolve(player, uuid) ?: return
+            // 空背包不会受到影响，双方的使用次数和反制充能都应保留。
+            val slots = occupiedSlots { !target.inventory.getItem(it).isEmpty }
+            if (slots.isEmpty()) {
+                player.sendSystemMessage(
+                    Component.translatableWithFallback(
+                        "random-perks-bingo.message.hodgepodge_empty",
+                        "目标的主背包为空，请重新选择。",
+                    ),
+                    true,
+                )
+                return
+            }
             if (PerkCounterService.tryCounter(target, player, id)) return
-            val registry = target.level().getServer().registryAccess().lookupOrThrow(Registries.ITEM) ?: return
+            val registry = target.level().getServer().registryAccess().lookupOrThrow(Registries.ITEM)
 
             var changed = 0
-            // 只动主背包 (9~35 格), 快捷栏 0~8 原样保留
-            val slots = (BACKPACK_START until BACKPACK_END)
-                .filter { !target.inventory.getItem(it).isEmpty }
-                .toMutableList()
 
             // 随机挑一半; 奇数向上取整, 至少换 1 格
             for (i in slots.indices.reversed()) {
@@ -156,6 +156,16 @@ object MythicPerks {
                     excess -= chunk
                 }
                 changed++
+            }
+            if (changed == 0) {
+                player.sendSystemMessage(
+                    Component.translatableWithFallback(
+                        "random-perks-bingo.message.hodgepodge_no_change",
+                        "没有物品被替换，使用次数已保留。",
+                    ),
+                    true,
+                )
+                return
             }
             state.consumeUse(this)
             PerkApplicationHistory.record(target, id, player)
@@ -192,10 +202,6 @@ object MythicPerks {
             }
             return fallback
         }
-
-        /** 候选: 所有在线玩家 (不限队伍/维度), 不含旁观者 */
-        private fun candidates(player: ServerPlayer): List<ServerPlayer> =
-            player.level().getServer().playerList.players.filter { !it.isSpectator }
     }
 
     /** 神话 · 秘藏 · 全局唯一: **逆转时间** —— 获得时立即触发,

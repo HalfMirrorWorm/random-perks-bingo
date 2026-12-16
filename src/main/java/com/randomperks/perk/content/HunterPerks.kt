@@ -7,8 +7,7 @@ import com.randomperks.game.PerkApplicationHistory
 import com.randomperks.game.PerkCounterService
 import com.randomperks.game.PerkDownsideSuppression
 import com.randomperks.game.PerkSession
-import com.randomperks.network.PerkNetworking
-import com.randomperks.network.PlayerTargetEntry
+import com.randomperks.game.PerkTargets
 import com.randomperks.state.PerkStateManager
 import net.minecraft.core.component.DataComponents
 import net.minecraft.world.item.alchemy.PotionContents
@@ -489,17 +488,7 @@ object HunterPerks {
         override val isOneTime = true
 
         override fun onActivate(ctx: PerkContext) {
-            val player = ctx.player
-            val candidates = candidates(player)
-            if (candidates.isEmpty()) {
-                player.sendSystemMessage(Component.translatable("random-perks-bingo.message.lightning_no_target"), true)
-                return
-            }
-            PerkNetworking.sendActionTargets(
-                player,
-                "lightning",
-                candidates.map { PlayerTargetEntry(it.uuid, it.name.string) },
-            )
+            PerkTargets.openPicker(ctx.player, "lightning", "random-perks-bingo.message.lightning_no_target")
         }
 
         /** 客户端在选择器里选中了一名玩家 → 在他的位置劈雷 */
@@ -510,19 +499,13 @@ object HunterPerks {
             if (!state.hasPerk(id)) return
             if (state.isUsed(id)) return
 
-            // 校验: 必须是当下的合法候选 —— 否则客户端伪造 uuid 就能劈任意人 (含队友)
-            val target = candidates(player).firstOrNull { it.uuid == uuid } ?: return
+            val target = PerkTargets.resolve(player, uuid) ?: return
             if (PerkCounterService.tryCounter(target, player, id)) return
             if (strike(target)) {
                 state.markUsed(id)
                 PerkApplicationHistory.record(target, id, player)
             }
         }
-
-        /** 候选: **所有在线玩家** —— 不限队伍、不限维度, 也包括自己 (跨维度劈雷对目标依然有效,
-         *  只是施法者看不到, 所以不排除); 旁观者除外 */
-        private fun candidates(player: ServerPlayer): List<ServerPlayer> =
-            player.level().getServer().playerList.players.filter { !it.isSpectator }
 
         /** 在目标位置劈一次闪电 (16 格内的引雷针会把闪电引过去); @return 是否成功生成 */
         private fun strike(target: ServerPlayer): Boolean {
@@ -624,17 +607,7 @@ object HunterPerks {
         override val isOneTime = true
 
         override fun onActivate(ctx: PerkContext) {
-            val player = ctx.player
-            val candidates = candidates(player)
-            if (candidates.isEmpty()) {
-                player.sendSystemMessage(Component.translatable("random-perks-bingo.message.nuke_no_target"), true)
-                return
-            }
-            PerkNetworking.sendActionTargets(
-                player,
-                "nuke",
-                candidates.map { PlayerTargetEntry(it.uuid, it.name.string) },
-            )
+            PerkTargets.openPicker(ctx.player, "nuke", "random-perks-bingo.message.nuke_no_target")
         }
 
         /** 客户端在选择器里选中了一名玩家 → 在他头顶生成闪电苦力怕 */
@@ -645,8 +618,7 @@ object HunterPerks {
             if (!state.hasPerk(id)) return
             if (state.isUsed(id)) return
 
-            // 校验: 必须是当下的合法候选 (防止客户端伪造 uuid)
-            val target = candidates(player).firstOrNull { it.uuid == uuid } ?: return
+            val target = PerkTargets.resolve(player, uuid) ?: return
             if (PerkCounterService.tryCounter(target, player, id)) return
             if (!spawnChargedCreeper(target)) return
             state.markUsed(id)
@@ -656,10 +628,6 @@ object HunterPerks {
                 false,
             )
         }
-
-        /** 候选: 所有在线玩家 (不限队伍/维度), 不含旁观者 */
-        private fun candidates(player: ServerPlayer): List<ServerPlayer> =
-            player.level().getServer().playerList.players.filter { !it.isSpectator }
 
         /** 在目标**头顶**生成一只**发光**的闪电苦力怕, 并直接让它仇恨目标。
          *

@@ -9,12 +9,12 @@ import com.randomperks.game.PerkApplicationHistory
 import com.randomperks.game.PerkCounterService
 import com.randomperks.game.PerkGrantService
 import com.randomperks.game.PerkSession
+import com.randomperks.game.PerkTargets
 import com.randomperks.game.SavageMagicService
 import com.randomperks.game.StealService
 import com.randomperks.game.VerminSwarmService
 import com.randomperks.game.WarmArchaeologyService
 import com.randomperks.network.PerkNetworking
-import com.randomperks.network.PlayerTargetEntry
 import com.randomperks.perk.PerkArchetype
 import com.randomperks.perk.PerkContext
 import com.randomperks.perk.PerkDefinition
@@ -488,17 +488,7 @@ object SeekerPerks {
         )
 
         override fun onActivate(ctx: PerkContext) {
-            val player = ctx.player
-            val candidates = candidates(player)
-            if (candidates.isEmpty()) {
-                player.sendSystemMessage(Component.translatable("random-perks-bingo.message.puny_no_target"), true)
-                return
-            }
-            PerkNetworking.sendActionTargets(
-                player,
-                "puny",
-                candidates.map { PlayerTargetEntry(it.uuid, it.name.string) },
-            )
+            PerkTargets.openPicker(ctx.player, "puny", "random-perks-bingo.message.puny_no_target")
         }
 
         /** 客户端在选择器里选中了一名玩家 → 送矿物 + 召来蠹虫 */
@@ -509,8 +499,7 @@ object SeekerPerks {
             if (!state.hasPerk(id)) return
             if (state.isUsed(id)) return
 
-            // 校验: 必须是当下的合法候选 (防止客户端伪造 uuid)
-            val target = candidates(player).firstOrNull { it.uuid == uuid } ?: return
+            val target = PerkTargets.resolve(player, uuid) ?: return
 
             if (PerkCounterService.tryCounter(target, player, id)) return
 
@@ -529,10 +518,6 @@ object SeekerPerks {
                 true,
             )
         }
-
-        /** 候选: 所有在线玩家 (不限队伍/维度), 不含旁观者 */
-        private fun candidates(player: ServerPlayer): List<ServerPlayer> =
-            player.level().getServer().playerList.players.filter { !it.isSpectator }
     }
 
     /** 蓝 · 秘藏: **随机地基** —— 获得瞬间, 把脚下 3×3 的地面各替换成一块随机方块 */

@@ -551,7 +551,11 @@
   "random-perks-bingo.perk.trait_12.desc": "选择一个词条类型。之后每选择 3 个该类型词条，下一次普通三选一必定出现一个该类型的紫色或金色词条。",
   "random-perks-bingo.perk.trait_13.name": "屏蔽",
   "random-perks-bingo.perk.trait_13.desc": "选择一个词条类型，之后你的词条选择中不会再出现该类型的词条。",
-  "random-perks-bingo.message.rewind_unavailable": "【逆转时间】当前无法回溯，请稍后重试。"
+  "random-perks-bingo.message.rewind_unavailable": "【逆转时间】当前无法回溯，请稍后重试。",
+  "random-perks-bingo.message.target_unavailable": "目标已失效，请重新选择。",
+  "random-perks-bingo.message.steal_slot_empty": "该格物品已被移走，请重新选择。",
+  "random-perks-bingo.message.hodgepodge_empty": "目标的主背包为空，请重新选择。",
+  "random-perks-bingo.message.hodgepodge_no_change": "没有物品被替换，使用次数已保留。"
 }
 
 

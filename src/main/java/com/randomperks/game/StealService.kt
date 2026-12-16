@@ -3,7 +3,6 @@ package com.randomperks.game
 import com.randomperks.RandomPerksMod
 import com.randomperks.effect.PerkEffects
 import com.randomperks.network.PerkNetworking
-import com.randomperks.network.PlayerTargetEntry
 import com.randomperks.state.PerkStateManager
 import com.randomperks.state.PlayerPerkState
 import net.minecraft.server.level.ServerPlayer
@@ -24,21 +23,10 @@ object StealService {
     /** 玩家背包格数 (快捷栏 9 + 主背包 27) */
     private const val SLOT_COUNT = 36
 
-    /** 解析已锁定的偷窃目标 (离线/不存在返回 null) */
-    fun resolveTarget(player: ServerPlayer, state: PlayerPerkState): ServerPlayer? =
-        state.memory[TARGET_KEY]
-            ?.let { runCatching { UUID.fromString(it) }.getOrNull() }
-            ?.let { player.level().getServer().playerList.getPlayer(it) }
-
-    /** 候选目标: 其他队伍的在线玩家 (以原版队伍判断归属; 无队伍时视为全体为敌); 排除旁观者 */
-    private fun candidates(player: ServerPlayer): List<ServerPlayer> {
-        val server = player.level().getServer()
-        val myTeam = player.team?.name
-        return server.playerList.players.filter { other ->
-            !other.isSpectator &&
-                other.uuid != player.uuid &&
-                (myTeam == null || other.team?.name != myTeam)
-        }
+    /** 取物时再次检查，避免目标死亡或换队后继续操作旧背包。 */
+    fun resolveTarget(player: ServerPlayer, state: PlayerPerkState): ServerPlayer? {
+        val uuid = state.memory[TARGET_KEY]?.let { runCatching { UUID.fromString(it) }.getOrNull() }
+        return PerkTargets.resolve(player, uuid, enemiesOnly = true)
     }
 
     /** 玩家点击词条时调用: 下发候选玩家列表, 由玩家自己挑 (没有候选就提示) */
@@ -49,7 +37,8 @@ object StealService {
         if (!state.hasPerk(PERK_ID)) return
         if (state.isUsed(PERK_ID)) return   // 已经偷过: 不再弹选择器
 
-        val targets = candidates(player).map { PlayerTargetEntry(it.uuid, it.name.string) }
+        state.memory.remove(TARGET_KEY)
+        val targets = PerkTargets.candidates(player, enemiesOnly = true)
         if (targets.isEmpty()) {
             player.sendSystemMessage(Component.translatable("random-perks-bingo.message.steal_no_target"), true)
             return
@@ -62,14 +51,10 @@ object StealService {
         if (!PerkSession.isEnabled()) return
 
         val state = PerkStateManager.get(player.uuid) ?: return
-        if (!state.hasPerk(PERK_ID)) return
+        if (!state.hasPerk(PERK_ID) || state.isUsed(PERK_ID)) return
 
-        // 校验: 必须是当下的合法候选 —— 否则客户端伪造 uuid 就能偷任意人 (含队友/离线者)
-        val target = candidates(player).firstOrNull { it.uuid == uuid }
-        if (target == null) {
-            player.sendSystemMessage(Component.translatable("random-perks-bingo.message.steal_no_target"), true)
-            return
-        }
+        state.memory.remove(TARGET_KEY)
+        val target = PerkTargets.resolve(player, uuid, enemiesOnly = true) ?: return
         state.memory[TARGET_KEY] = target.uuid.toString()
 
         val items = (0 until SLOT_COUNT).map { target.inventory.getItem(it).copy() }
@@ -86,16 +71,16 @@ object StealService {
         if (state.isUsed(PERK_ID)) return   // 已经偷过
 
         val target = resolveTarget(player, state)
-        if (target == null) {
-            // 目标已离线: 给个提示 (以前是静默无反应, 玩家点了会以为卡了)
-            player.sendSystemMessage(Component.translatable("random-perks-bingo.message.steal_no_target"), true)
+        state.memory.remove(TARGET_KEY)
+        if (target == null) return
+        if (target.inventory.getItem(index).isEmpty) {
+            player.sendSystemMessage(
+                Component.translatableWithFallback("random-perks-bingo.message.steal_slot_empty", "该格物品已被移走，请重新选择。"),
+                true,
+            )
             return
         }
-        if (PerkCounterService.tryCounter(target, player, PERK_ID)) {
-            // 被反制: 词条已消耗, 清掉锁定的目标, 避免之后被"再蓄"刷新时沿用旧目标
-            state.memory.remove(TARGET_KEY)
-            return
-        }
+        if (PerkCounterService.tryCounter(target, player, PERK_ID)) return
         val taken = target.inventory.removeItemNoUpdate(index)
         if (taken.isEmpty) return
 
@@ -112,7 +97,6 @@ object StealService {
         // 一次性: 记为已用。**不移除词条** —— 词条继续留在列表里, 抽卡时天然处于排除集,
         // 所以同一局不会再次获得 (也就不需要"局内移出词条"这件事)
         state.markUsed(PERK_ID)
-        state.memory.remove(TARGET_KEY)
         PerkApplicationHistory.record(target, PERK_ID, player)
         PerkGrantService.notifyPerkListChanged(player)
         PerkGrantService.syncAbilities(player)

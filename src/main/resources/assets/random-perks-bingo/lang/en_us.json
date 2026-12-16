@@ -551,7 +551,11 @@
   "random-perks-bingo.perk.trait_12.desc": "Choose a perk archetype. Every 3 perks of that archetype you pick, your next normal perk offer will include a purple or gold perk of that archetype.",
   "random-perks-bingo.perk.trait_13.name": "Filter",
   "random-perks-bingo.perk.trait_13.desc": "Choose a perk archetype; it will no longer appear in your perk offers.",
-  "random-perks-bingo.message.rewind_unavailable": "Time Rewind is currently unavailable. Please try again later."
+  "random-perks-bingo.message.rewind_unavailable": "Time Rewind is currently unavailable. Please try again later.",
+  "random-perks-bingo.message.target_unavailable": "That player is no longer a valid target. Please choose again.",
+  "random-perks-bingo.message.steal_slot_empty": "That slot is now empty. Please choose again.",
+  "random-perks-bingo.message.hodgepodge_empty": "That player's main inventory is empty. Please choose again.",
+  "random-perks-bingo.message.hodgepodge_no_change": "No items were replaced. You still have the same number of uses."
 }
 
 

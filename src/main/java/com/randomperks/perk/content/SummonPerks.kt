@@ -8,6 +8,7 @@ import com.randomperks.game.PerkCounterService
 import com.randomperks.game.PerkGrantService
 import com.randomperks.game.ResonanceService
 import com.randomperks.game.PerkSession
+import com.randomperks.game.PerkTargets
 import com.randomperks.game.SwapService
 import com.randomperks.network.PerkNetworking
 import com.randomperks.network.PlayerTargetEntry
@@ -383,20 +384,7 @@ object SummonPerks {
         private const val PURPOSE = "phantoms"
 
         override fun onActivate(ctx: PerkContext) {
-            val player = ctx.player
-            val candidates = candidates(player)
-            if (candidates.isEmpty()) {
-                player.sendSystemMessage(
-                    Component.translatable("random-perks-bingo.message.phantoms_no_target"),
-                    true,
-                )
-                return
-            }
-            PerkNetworking.sendActionTargets(
-                player,
-                PURPOSE,
-                candidates.map { PlayerTargetEntry(it.uuid, it.name.string) },
-            )
+            PerkTargets.openPicker(ctx.player, PURPOSE, "random-perks-bingo.message.phantoms_no_target")
         }
 
         fun handleTargetPick(player: ServerPlayer, uuid: UUID) {
@@ -406,7 +394,7 @@ object SummonPerks {
             if (!state.hasPerk(id)) return
             if (state.isUsed(id)) return
 
-            val target = candidates(player).firstOrNull { it.uuid == uuid } ?: return
+            val target = PerkTargets.resolve(player, uuid) ?: return
             if (PerkCounterService.tryCounter(target, player, id)) return
             val world = target.level() as? ServerLevel ?: return
 
@@ -464,9 +452,6 @@ object SummonPerks {
                 true,
             )
         }
-
-        private fun candidates(player: ServerPlayer): List<ServerPlayer> =
-            player.level().getServer().playerList.players.filter { !it.isSpectator }
     }
 
     /** 紫 · 唤法: **Boss盲盒** —— 随机获得一个 Boss 刷怪蛋 */

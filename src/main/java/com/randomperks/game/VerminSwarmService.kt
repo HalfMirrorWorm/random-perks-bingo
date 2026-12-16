@@ -48,6 +48,8 @@ object VerminSwarmService {
 
                 if (now < swarm.nextSpawnTick) continue
                 swarm.nextSpawnTick = now + INTERVAL_TICKS
+                // 目标死亡或切为旁观时跳过本次生成，原有倒计时照常推进。
+                if (!PerkTargets.isActive(player)) continue
                 spawnVermin(player)
             }
         }

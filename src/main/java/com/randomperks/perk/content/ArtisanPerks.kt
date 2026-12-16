@@ -9,10 +9,10 @@ import com.randomperks.game.PerkApplicationHistory
 import com.randomperks.game.PerkCounterService
 import com.randomperks.game.PerkDownsideSuppression
 import com.randomperks.game.PerkSession
+import com.randomperks.game.PerkTargets
 import com.randomperks.game.SharedFortuneService
 import com.randomperks.game.ReviveArmorService
 import com.randomperks.network.PerkNetworking
-import com.randomperks.network.PlayerTargetEntry
 import com.randomperks.perk.PerkArchetype
 import com.randomperks.perk.PerkContext
 import com.randomperks.perk.PerkDefinition
@@ -299,17 +299,7 @@ object ArtisanPerks {
         )
 
         override fun onActivate(ctx: PerkContext) {
-            val player = ctx.player
-            val candidates = candidates(player)
-            if (candidates.isEmpty()) {
-                player.sendSystemMessage(Component.translatable("random-perks-bingo.message.poisoner_no_target"), true)
-                return
-            }
-            PerkNetworking.sendActionTargets(
-                player,
-                "poisoner",
-                candidates.map { PlayerTargetEntry(it.uuid, it.name.string) },
-            )
+            PerkTargets.openPicker(ctx.player, "poisoner", "random-perks-bingo.message.poisoner_no_target")
         }
 
         /** 客户端在选择器里选中了一名玩家 → 给他灌一瓶随机毒药 */
@@ -320,8 +310,7 @@ object ArtisanPerks {
             if (!state.hasPerk(id)) return
             if (state.isUsed(id)) return
 
-            // 校验: 必须是当下的合法候选 (防止客户端伪造 uuid)
-            val target = candidates(player).firstOrNull { it.uuid == uuid } ?: return
+            val target = PerkTargets.resolve(player, uuid) ?: return
 
             if (PerkCounterService.tryCounter(target, player, id)) return
 
@@ -340,10 +329,6 @@ object ArtisanPerks {
                 true,
             )
         }
-
-        /** 候选: 所有在线玩家 (不限队伍/维度), 不含旁观者 */
-        private fun candidates(player: ServerPlayer): List<ServerPlayer> =
-            player.level().getServer().playerList.players.filter { !it.isSpectator }
     }
 
     /**
