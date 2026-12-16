@@ -36,8 +36,7 @@ class PerkChoiceScreen(
         layout = PerkChoiceLayout(width, height, refreshCharges > 0, cards, font.splitter)
         tooltips = cards.mapIndexed { index, card ->
             if (layout.needsTooltip(index)) {
-                font.split(Component.literal(card.name), layout.tooltipWidth) +
-                    font.split(Component.literal(card.description), layout.tooltipWidth)
+                font.perkTooltip(card.name, card.description, width)
             } else {
                 emptyList()
             }

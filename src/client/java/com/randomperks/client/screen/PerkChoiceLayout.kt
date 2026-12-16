@@ -36,7 +36,6 @@ class PerkChoiceLayout(
     val cardWidth = ((availableWidth - gap * (count - 1)) / count.coerceAtLeast(1)).coerceIn(1, preferredWidth)
     private val startX = (width - count * cardWidth - (count - 1) * gap) / 2
     val textWidth = (cardWidth - if (cardWidth < 120) 12 else 20).coerceAtLeast(1)
-    val tooltipWidth = (width / 2 - 20).coerceIn(1, 240)
 
     val refreshWidth = minOf(120, availableWidth)
     val refreshHeight = 20
@@ -65,27 +64,15 @@ class PerkChoiceLayout(
 
     val names = cards.map { card ->
         val limit = cardWidth - NAME_PADDING
-        if (splitter.stringWidth(card.name) > limit) ellipsize(card.name, limit) else card.name
+        if (splitter.stringWidth(card.name) > limit) splitter.ellipsize(card.name, limit) else card.name
     }
     val lines = cards.indices.map { i ->
         val bottom = cardY + cardHeight - BOTTOM_PADDING
         val capacity = ((bottom - descriptionY(cards[i].battery)) / LINE_HEIGHT).coerceAtLeast(0)
-        val full = wrapped[i]
-        if (capacity >= full.size) {
-            full
-        } else {
-            full.take(capacity).mapIndexed { row, line ->
-                if (row == capacity - 1) ellipsize(line, textWidth) else line
-            }
-        }
+        splitter.visibleLines(wrapped[i], textWidth, capacity)
     }
 
     fun needsTooltip(index: Int) = lines[index].size < wrapped[index].size || names[index] != cards[index].name
-
-    private fun ellipsize(text: String, maxWidth: Int): String {
-        val usable = (maxWidth - splitter.stringWidth("…")).toInt().coerceAtLeast(0)
-        return splitter.plainHeadByWidth(text, usable, Style.EMPTY).trimEnd() + "…"
-    }
 
     fun cardX(index: Int) = startX + index * (cardWidth + gap)
 
