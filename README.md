@@ -1,119 +1,193 @@
 # Random Perks Bingo（随机词条 Bingo 扩展）
 
-给 Minecraft Fabric mod [Yet Another Bingo](https://gitlab.com/horrificdev/bingo) 的扩展：
-团队完成 bingo 格子时，每位队员获得一次「三选一」词条选择机会；共 **132 个词条**，
-分六档品质（粗糙/普通/稀有/传说/禁忌/神话），按七种流派（匠造/深掘/丰饶/猎杀/秘藏/唤法/疾风）设计，
-同流派词条之间有配合，构筑感强。
+这是一个为 [Yet Another Bingo](https://modrinth.com/mod/yet-another-minecraft-bingo) 加入局内随机词条的 Fabric 扩展。**队伍拿下一格，每位在线队员各自三选一。每新连成一条线，大家再各选一个特质。** 队友可以分工，一人靠「连锁挖矿」收集矿石，另一人用「二段跳」赶路。选到「转移」特质，还能把多余的选择机会送给队友。
 
-## 目标环境
+当前维护的 `main` 和 `26.3` 分支面向 **Minecraft 26.3**，Mod 版本为 **0.1.6**。本版共定义 **152 项**，包括 7 个流派的 139 个词条和 13 个灰色特质，支持简体中文和英文。
 
-| 项目 | 版本 |
-|---|---|
-| Minecraft | 1.21.6 / 1.21.7 / 1.21.8（编译于 1.21.7） |
-| Yet Another Bingo | 2.9.6（1.21.8 分支最终版） |
-| Fabric Loader | 0.18.4 |
-| Fabric API | 0.128.2+1.21.7 |
-| Kotlin / FLK | 2.2.21 / 1.13.7+kotlin.2.2.21 |
-| Java | 21 |
+[下载与安装](#下载与安装) · [版本对照](#版本对照) · [开局与按键](#开局与按键) · [词条与特质](#词条与特质) · [管理员指令](#管理员指令) · [构建与测试](#构建与测试)
 
-## 玩法与按键
+## 下载与安装
 
-- 团队完成一个 bingo 格子 → **每位队员**获得一次「三选一」词条机会（每人独立随机、互不影响）
-- 每局开局每人免费获得 1 次选择机会
-- 共 132 个词条，分六档品质（粗糙 / 普通 / 稀有 / 传说 / 禁忌 / 神话），按七种流派设计（匠造 / 深掘 / 丰饶 / 猎杀 / 秘藏 / 唤法 / 疾风），同流派词条之间有配合
+**玩 Minecraft 26.3 请选 `26.3` 分支构建。** [Releases 中的 v0.1.5](https://github.com/HalfMirrorWorm/random-perks-bingo/releases/tag/v0.1.5) 对应 Minecraft 1.21.6～1.21.8。不同游戏版本的分支可能使用相同的 Mod 版本号，选包时先核对 Minecraft 版本。
 
-| 按键 | 功能 |
-|---|---|
-| `X` | 打开词条选择（有待选机会时） |
-| `V` | 查看已获得的词条 |
-| `K` | 词条百科（全部词条 + 收集进度，未获得的显示为暗色） |
+1. 登录 GitHub，打开 [Build & Release](https://github.com/HalfMirrorWorm/random-perks-bingo/actions/workflows/build.yml?query=branch%3A26.3)，进入最近一次成功的 `26.3` 构建，在页面底部 **Artifacts** 下载 `mod-jar` 并解压。也可以[从源码构建](#构建与测试)。
+2. 准备 Java 25，为 Minecraft 26.3 的[客户端](https://fabricmc.net/use/installer/)和[服务端](https://fabricmc.net/use/server/)安装 Fabric Loader。按照下表准备与游戏版本匹配的依赖。
+3. 关闭游戏和服务器，将 Fabric API、Fabric Language Kotlin、Yet Another Bingo 和 `random-perks-bingo-0.1.6.jar` 一起放进各自的 `mods` 目录。每个模组只保留一个版本。
+4. 启动服务器，用装有**同一份扩展 JAR** 的客户端加入。服务端会在登录阶段检查扩展版本。客户端缺少扩展或版本号不符时，登录界面会显示原因。
 
-按键可在「选项 → 按键控制 → 随机词条 Bingo」中自定义。
+### Minecraft 26.3 依赖
 
-## 指令（需要 OP 权限）
+| 组件 | 当前分支构建使用的版本 |
+| --- | --- |
+| Java | 25 |
+| [Fabric Loader](https://fabricmc.net/use/installer/) | `0.19.5` |
+| [Fabric API](https://modrinth.com/mod/fabric-api) | `0.161.0+26.3` |
+| [Fabric Language Kotlin](https://modrinth.com/mod/fabric-language-kotlin) | `1.13.11+kotlin.2.3.21` |
+| [Yet Another Bingo](https://modrinth.com/mod/yet-another-minecraft-bingo) | `2.15.0+mc26.3` |
 
-```mcfunction
-/randomperks status                        # 系统状态: 本局/下局开关, 词条总数, 各玩家词条与待选
-/randomperks enable                        # 启用词条系统 (下一局生效)
-/randomperks disable                       # 禁用词条系统 (下一局生效, 当前对局继续运行)
-/randomperks grant [次数]                   # 给自己发放选择机会
-/randomperks perk list                     # 列出全部词条 id
-/randomperks perk add <玩家> <词条id>       # 给玩家添加词条 (效果即时生效, 词条id 可 Tab 补全)
-/randomperks perk remove <玩家> <词条id>    # 移除词条 (附带效果会被清理)
-/randomperks perk clear <玩家>              # 清空玩家全部词条
+「开摆」需要同时安装 [Nature's Compass](https://modrinth.com/mod/natures-compass) 和 [Explorer's Compass](https://modrinth.com/mod/explorers-compass)。缺少其中任意一个时，该词条会从抽取池和百科中隐藏，因此游戏里可能只显示 151 项。
+
+## 版本对照
+
+下表列出各分支的 Minecraft 适配范围和编译所用的 Bingo 版本。后面的玩法、按键和命令以 `26.3` 分支为准。旧版玩家可以打开对应分支获取源码。
+
+| Minecraft | 源码分支 | 编译用 Yet Another Bingo | Java | 扩展版本 |
+| --- | --- | --- | --- | --- |
+| 26.3.x | [26.3](https://github.com/HalfMirrorWorm/random-perks-bingo/tree/26.3) / [main](https://github.com/HalfMirrorWorm/random-perks-bingo/tree/main) | `2.15.0+mc26.3` | 25 | 0.1.6 |
+| 26.2.x | [26.2](https://github.com/HalfMirrorWorm/random-perks-bingo/tree/26.2) | `2.15.0+mc26.2` | 25 | 0.1.5 |
+| 26.1.x | [26.1](https://github.com/HalfMirrorWorm/random-perks-bingo/tree/26.1) | `2.15.0+mc26.1` | 25 | 0.1.5 |
+| 1.21.11 | [1.21.11](https://github.com/HalfMirrorWorm/random-perks-bingo/tree/1.21.11) | `2.9.7+mc1.21.11` | 21 | 0.1.5 |
+| 1.21.9～1.21.10 | [1.21.10](https://github.com/HalfMirrorWorm/random-perks-bingo/tree/1.21.10) | `2.9.6+mc1.21.9` | 21 | 0.1.5 |
+| 1.21.6～1.21.8 | [1.21.8](https://github.com/HalfMirrorWorm/random-perks-bingo/tree/1.21.8) | `2.9.6+mc1.21.7` | 21 | 0.1.5 |
+
+## 开局与按键
+
+在 Bingo 大厅的「游戏模式」面板开启「随机词条」。默认开启，和「物品占领」互斥。在大厅开启其中一项会关闭另一项。每局开始时读取一次开关，局中调整从下一局生效。
+
+| 默认按键 | 用途 |
+| --- | --- |
+| `X` | 按获得顺序打开下一次选择。开局先选特质，再按一次 `X` 打开普通三选一。 |
+| `V` | 按队伍、玩家查看已获得的词条。点自己列表中可用的贮藏词条来发动效果，电池每亮一格代表还可用一次。 |
+| `K` | 打开词条百科，按流派筛选、排序并查看本局收集进度。已获得的词条会高亮显示。 |
+| `Esc` | 暂时关闭选择界面，保留尚未使用的选择机会。 |
+
+按键可在「选项 → 按键控制 → 随机词条 Bingo」中修改。卡片文字显示省略号时，鼠标悬停即可阅读完整说明。特质、净化和升华界面可用滚轮或拖动滚动条浏览。
+
+### 一局中怎样获得奖励
+
+- **开局时**，每位在线玩家先从尚未拥有的特质中任选一项，再选一次普通词条。
+- **拿格时**，每位在线队员各获得一次普通选择，候选独立抽取。你已拥有的词条和其他待选组里的词条不会重复出现。候选不足三个时，界面显示剩余可选项。
+- **连线**按棋盘上的横线、竖线和对角线计算，格数胜利模式也生效。拿下一格同时完成两条线时，每位在线队员会得到一次普通选择和两次特质选择，受剩余词条和特质数量限制。
+- **结算后**，点击大厅「开始游戏」按钮的下半部分打开「上局回顾」，可查词条选取、首次完成排名和完成时间线。选择「继续游戏」会保留已选词条和待选机会，并接着记录本局回顾。
+
+## 词条与特质
+
+### 七个流派
+
+| 流派 | 数量 | 玩法示例 |
+| --- | ---: | --- |
+| 疾风 | 19 | 「轻装疾行」提升移速，「二段跳」让你在空中再跳一次。 |
+| 深掘 | 17 | 「连锁挖矿」一起挖掉相连的同种矿石，「地下视野」方便探索矿洞。 |
+| 丰饶 | 24 | 「一键伐木」加快采集，「渔者之幸」为钓鱼提供钓饵 III 和海之眷顾 III。 |
+| 猎杀 | 21 | 「猎杀印记」追踪敌方玩家，「急救拳」可以治疗队友。 |
+| 秘藏 | 15 | 「补给线」定时发放物资，「回村的诱惑」帮助寻找村庄。 |
+| 匠造 | 23 | 「便携工作台」方便合成，「随身仓库」让你手持潜影盒或末影箱直接打开。 |
+| 唤法 | 20 | 「驯龙高手」让你骑乘生物，「远程传输」可以给队友送物品。 |
+
+流派之间可以自由搭配，同流派也有额外收益。例如「顺风而行」基础增加 18% 移速，每个其他疾风词条再加 3%。已有「轻装疾行」和「二段跳」时，「顺风而行」自身的加成就达到 24%。
+
+### 品质与抽取
+
+普通三选一先按权重抽取品质，再从该品质的可用词条中随机选取。下表为六档品质都可选时的单个候选基础概率。品质池耗尽、特质保底和刷新都会影响最终看到的组合。
+
+| 品质 | 颜色 | 词条数 | 权重 | 基础概率 |
+| --- | --- | ---: | ---: | ---: |
+| 粗糙 | 绿 | 28 | 200 | 13.33% |
+| 普通 | 蓝 | 54 | 720 | 48.00% |
+| 稀有 | 紫 | 31 | 465 | 31.00% |
+| 传说 | 金 | 21 | 92 | 6.13% |
+| 禁忌 | 红 | 3 | 20 | 1.33% |
+| 神话 | 彩虹 | 2 | 3 | 0.20% |
+
+神话词条「创造闪光」和「逆转时间」各自全局唯一。同一神话被其他玩家抢先选走时，系统会尝试替换你候选中的这一项。灰色特质通过独立的特质选择获得。
+
+### 13 个灰色特质
+
+| 特质 | 效果 |
+| --- | --- |
+| 专精 | 选定一个流派，每次普通三选一至少出现一个该流派词条。已有的待选组也会尝试补上。 |
+| 专研 | 每选取 3 个指定流派的词条，下一次普通选择保底出现该流派的紫色或金色词条。 |
+| 屏蔽 | 指定一个流派，从之后的候选中排除该流派，并尝试重抽受影响的待选组。 |
+| 刷新 | 获得 5 次刷新机会，在三选一界面重新抽取当前候选。 |
+| 精选 | 下一次普通选择从金色、红色词条中抽取。 |
+| 蔚蓝 | 额外获得一次全蓝色候选的选择机会。 |
+| 天赐 | 直接随机获得两个不重复的词条。 |
+| 升华 | 选择自己拥有的一个蓝色词条，换成随机紫色词条。 |
+| 净化 | 选择一个可净化的已拥有词条，消除其负面效果。 |
+| 再蓄 | 补满当前已拥有的非特质贮藏词条的使用次数。 |
+| 转移 | 在 `V` 界面将两次词条选择机会交给一名队友，按队友的词池重新抽取。 |
+| 反制 | 当其他玩家对你施加可反制的负面词条效果时，自动抵消一次。 |
+| 回放 | 获得本局其他玩家对你施加过且已记录的词条，跳过已拥有的词条、特质和神话。 |
+
+保底受可用词池限制。比如同时选择「专精」和「屏蔽」并指定同一流派时，屏蔽优先。「精选」与「专研」同时生效时，只有指定流派的金色词条能同时满足两项要求。
+
+## 管理员指令
+
+以下命令需要游戏管理员权限。`[ ]` 内为可选参数，`< >` 内为必填参数。涉及“自己”的命令以执行命令的玩家为目标。
+
+| 指令 | 用途 |
+| --- | --- |
+| `/randomperks status` | 查看本局和下局的开关、可用词条数、各玩家已拥有的词条与待选机会。 |
+| `/randomperks enable` | 下一局启用随机词条。 |
+| `/randomperks disable` | 下一局禁用随机词条。 |
+| `/randomperks grant [次数]` | 给自己发放普通选择机会，默认 1 次，可填 1～20。 |
+| `/randomperks trait [次数]` | 给自己发放特质选择机会，默认 1 次，可填 1～20。 |
+| `/randomperks perk list` | 列出当前可用的词条 ID。 |
+| `/randomperks perk add <玩家> <词条ID>` | 给玩家添加一个词条并触发获得效果，ID 支持 Tab 补全。 |
+| `/randomperks perk remove <玩家> <词条ID>` | 移除玩家的指定词条并清理对应效果。 |
+| `/randomperks perk clear <玩家>` | 清空玩家已拥有的词条，保留待选机会。 |
+| `/randomperks simulate` | 为自己模拟一次拿格奖励，触发相关词条效果。 |
+| `/randomperks pick <索引>` | 直接选择队首普通候选，索引从 0 开始，可填 0、1、2。 |
+| `/randomperks stats [数量]` | 分列普通词条和特质的选取率，每组默认显示 20 项，可填 1～100。 |
+| `/randomperks stats low [数量]` | 按选取率从低到高列出展示至少 10 次的候选，数量范围同上。 |
+| `/randomperks stats reset` | 清空累计统计并开始新一轮统计。 |
+
+例如，用 `/randomperks perk add @s swift_double_jump` 给自己添加「二段跳」，再用 `/randomperks perk remove @s swift_double_jump` 移除。也可以在控制台执行 `/execute as <玩家> run randomperks grant 1`。
+
+### 配置与存档
+
+| 位置 | 内容 |
+| --- | --- |
+| `config/random-perks-bingo.json` | 随机词条开关，默认启用。大厅开关和启用、禁用命令都会写入此文件。 |
+| `config/random-perks-bingo-stats.json` | 跨局选取率统计。`current` 记录新统计，`legacy` 保留升级前的旧数据（如有）。 |
+| `config/random-perks-bingo-recap.json` | 最近一次结算的回顾。 |
+| `<世界目录>/random-perks-bingo-recap-active.json` | 当前对局的回顾进度。 |
+| `<世界目录>/random-perks-bingo-perks.nbt` | 玩家已拥有的词条、待选队列、使用次数和冷却等对局状态。 |
+
+选取率按「选中次数 ÷ 展示次数」计算。服务端成功下发最终候选后记一次展示，重新打开同一组不会重复计数，单格替换只计新增项。
+
+进行中的词条状态和回顾每 600 tick（正常约 30 秒）保存一次，正常关服时也会保存。「逆转时间」的检查点只保存在内存里。服务器重启后，首位非旁观玩家上线并成功记录状态时建立新检查点，之后每 10 分钟更新一次。
+
+## 构建与测试
+
+当前分支使用 **JDK 25** 和 Kotlin 2.3.21。仓库自带 Gradle Wrapper。将 `JAVA_HOME` 指向 JDK 25，首次构建需要联网下载依赖。
+
+**Windows PowerShell**
+
+```powershell
+.\gradlew.bat build
 ```
 
-词条系统的开关是**每局生效**的：对局开始时读取配置快照，局中切换只影响**下一局**。
-开关持久化到配置文件 `config/random-perks-bingo.json`（`{"enabled": true}`），
-`enable`/`disable` 命令切换时会实时写回该文件。
-
-## 构建
+**Linux / macOS**
 
 ```bash
-./gradlew build          # 产物在 build/libs/random-perks-bingo-<version>.jar
-./gradlew runServer      # 开发服务器（自动加载 bingo 2.9.6）
-./gradlew runClient      # 开发客户端
+./gradlew build
 ```
+
+可安装的文件位于 `build/libs/random-perks-bingo-0.1.6.jar`。带 `-sources.jar` 后缀的文件是源码包。
+
+| Gradle 任务 | 用途 |
+| --- | --- |
+| `test` | 运行自动化测试，报告位于 `build/reports/tests/test/index.html`。 |
+| `build` | 编译公共端和客户端代码，运行测试并打包。 |
+| `runClient` | 启动开发客户端，默认离线用户名为 `Player839`。 |
+| `runServer` | 启动开发服务端，加载当前分支配置的 Bingo。 |
+
+自动化测试覆盖抽取与保底、连线奖励、目标校验、统计、回顾存取、回溯检查点调度和界面布局。验证登录版本校验、多人对局及具体词条的游戏内效果时，还需使用匹配的客户端和服务端进行联机测试。[测试源码](src/test/java/com/randomperks)
 
 ## 技术结构
 
-- **检测层**（仅有的 bingo 内部耦合）：
-  - `src/main/java/com/randomperks/mixin/`：Mixin 注入 bingo 的 `ScoreUpdateService.sendItemCaptured`（每个格子被完成的语义正确触发点）
-  - `src/main/java/com/randomperks/hook/BingoHook.java`：把 bingo 类型转换为纯数据（UUID/String）后交给 Kotlin 侧
-  - ⚠ 这些类必须用 **Java** 写（bingo 相关类型是 Kotlin `internal`，Kotlin 编译器禁止跨模块访问）
-- **词条定义**：`src/main/java/com/randomperks/perk/content/*.kt`（id / 稀有度 / 流派 / 效果），
-  名称与描述在 `src/main/resources/assets/random-perks-bingo/lang/{zh_cn,en_us}.json`；
-  完整 id 对照表见 [`docs/perk-names.md`](docs/perk-names.md)
-- **游戏逻辑**：`com.randomperks.*`（Kotlin）
-- **客户端**：`src/client/java/com/randomperks/client/`
+| 模块 | 代码入口 |
+| --- | --- |
+| 词条注册、效果及抽取 | [注册入口](src/main/java/com/randomperks/perk/content/PerkContent.kt) · [词条定义](src/main/java/com/randomperks/perk/content) · [抽取规则](src/main/java/com/randomperks/roll) |
+| Bingo 计分与生命周期 | [计分注入](src/main/java/com/randomperks/mixin/ScoreUpdateServiceMixin.java) · [连线计数](src/main/java/com/randomperks/hook) · [开局与续局](src/main/java/com/randomperks/lifecycle/BingoLifecycle.kt) |
+| 对局状态、统计与回顾 | [玩家状态](src/main/java/com/randomperks/state) · [统计](src/main/java/com/randomperks/stats) · [回顾](src/main/java/com/randomperks/recap) |
+| 客户端与联机 | [按键](src/client/java/com/randomperks/client/Keybinds.kt) · [界面](src/client/java/com/randomperks/client/screen) · [网络消息](src/main/java/com/randomperks/network) |
+| 本地化 | [简体中文](src/main/resources/assets/random-perks-bingo/lang/zh_cn.json) · [English](src/main/resources/assets/random-perks-bingo/lang/en_us.json) |
+| 构建与发布 | [依赖版本](gradle.properties) · [运行要求](src/main/resources/fabric.mod.json) · [构建配置](build.gradle) · [GitHub Actions](.github/workflows/build.yml) |
 
-## 里程碑
-
-- [x] **M1** 工程骨架 + mixin 注入验证
-  - 开发服务器启动即打印 `[RandomPerks] mixin applied to bingo ScoreUpdateService — scoring hook is ACTIVE`
-- [x] **M2** 最小闭环（完成格子 → 发放机会 → 三选一 → 效果生效）— 已通过自动化端到端测试
-- [x] **M3** 三选一 UI（品质色卡牌/图标/流派标签/悬停）+ 词条列表界面（按键 V）
-- [x] **M4** 词条系统完整化（品质概率/去重池/生命周期/tick 驱动/重生重挂/单元测试）
-- [x] **M5**（第一批）27 个词条，覆盖 6 流派（金色词条暂 1 个）
-- [x] **M6** 词条扩充至 **102 个**：4 档品质（蓝/紫/金/神话）、6 大流派，含主动技能、召唤物与全局唯一的神话词条
-- [ ] **M7** 打磨与平衡（信息类 HUD、数值平衡）
-
-## 开发环境注意事项
-
-- bingo 的 Jar-in-Jar 依赖（HikariCP / sqlite-jdbc / sqldelight）在开发环境不会被 Loom 自动加载，
-  已在 `build.gradle` 用 `localRuntime` 补齐（仅开发用，不会打进本 mod）。
-- 首次构建后可直接 `./gradlew runServer` 或 `./gradlew runClient`（会自动带上 bingo 2.9.6）。
-- 开发环境附带 **Carpet**（假玩家，仅开发用）。注意 bingo 与 Carpet 在 `HungerManager` 上有 mixin
-  冲突（Carpet 优先，bingo 的 setExhaustion 被跳过），仅影响开发环境，正式游玩不要同时装 Carpet。
-
-## 自动化端到端测试
-
-无需真人即可验证完整链路（完成格子 → 发机会 → 三选一 → 效果生效）：
-
-```powershell
-# 1. 启动开发服务器（首次需在 run/server.properties 启用 RCON:
-#    enable-rcon=true, rcon.password=randomperks_test）
-./gradlew runServer
-
-# 2. 另开终端运行测试脚本（用 Carpet 假玩家 + RCON 驱动）
-./scripts/e2e-test.ps1
-```
-
-脚本会：生成假玩家 → 创建队伍 → 开局（验证开局送 1 次机会）→ 用物品触发格子完成
-（验证 Mixin hook 与机会发放）→ 执行三选一（验证抽取/选择/效果）。
-
-> 注：`scripts/` 仅本地保留，未随仓库发布。
-
-调试命令：`/randomperks status | enable | disable | grant [n] | simulate | pick <0-2> | perk add/remove/clear <玩家> [词条id]`（需要 OP 权限）。
-
-### 已知的测试技巧
-
-- 假玩家不发送移动包，bingo 的 `WaitUntilLoadedController` 会卡在 LOADING 状态；
-  `e2e-test.ps1` 通过"开局后暂时让假玩家离队"让该检查通过（须在 40 秒内完成）。
-- RCON 以控制台身份执行命令，`/randomperks pick` 这类需要玩家的命令要用
-  `/execute as <player> run ...` 指定玩家。
+Bingo 的部分内部类型通过 Kotlin `-Xfriend-paths` 在编译时访问。开发运行环境通过 `localRuntime` 加载 Bingo 及其数据库依赖，发布的扩展 JAR 需要配合独立安装的 Bingo 使用。
 
 ## 开源协议
 
-本项目与 [Yet Another Bingo](https://gitlab.com/horrificdev/bingo) 保持一致，使用
 [GNU Lesser General Public License v3.0](LICENSE)（`LGPL-3.0-only`）。
