@@ -48,9 +48,6 @@ object RandomPerksMod : ModInitializer {
         // 词条选取率统计 (/randomperks stats)
         com.randomperks.stats.PerkStatsService.register()
 
-        // 「上局回顾」: 记录上局的词条选取与完成顺序, 大厅菜单里查看
-        com.randomperks.recap.RecapService.register()
-
         // 词条注册
         PerkContent.registerAll()
 
@@ -70,6 +67,9 @@ object RandomPerksMod : ModInitializer {
 
         // 「逆转时间」: 记录本局快照, 在需要时在线回退
         RewindService.register()
+
+        // 回顾在 INIT 时读取 RewindService 捕获的对局时间和队伍信息。
+        com.randomperks.recap.RecapService.register()
 
         // 对局进行中服务器被关闭时, 词条状态跨重启保留。
         // ★ 必须排在 RewindService 之后: 它先拿到 BingoState, 本类靠它判断对局是否还在进行
