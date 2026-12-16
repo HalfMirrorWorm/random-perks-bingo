@@ -1,11 +1,14 @@
 package com.randomperks.roll
 
+import com.randomperks.game.PerkHighRarityOffer
+import com.randomperks.game.PerkStreakBonus
 import com.randomperks.perk.PerkArchetype
 import com.randomperks.perk.PerkDefinition
 import com.randomperks.perk.PerkRegistry
 import com.randomperks.perk.PerkRarity
 import com.randomperks.state.ChoiceKind
 import com.randomperks.state.OfferKind
+import com.randomperks.state.PerkStateManager
 import com.randomperks.state.PlayerPerkState
 import net.minecraft.world.item.ItemStack
 import java.util.UUID
@@ -35,6 +38,8 @@ class PerkRollServiceTest {
     private object BlueD : DummyPerk("blue_d", PerkRarity.BLUE, PerkArchetype.HUNTER)
     private object PurpleA : DummyPerk("purple_a", PerkRarity.PURPLE, PerkArchetype.SEEKER)
     private object GoldA : DummyPerk("gold_a", PerkRarity.GOLD, PerkArchetype.ARTISAN)
+    private object SwiftGold : DummyPerk("swift_gold", PerkRarity.GOLD, PerkArchetype.SWIFT)
+    private object SwiftMythic : DummyPerk("swift_mythic", PerkRarity.MYTHIC, PerkArchetype.SWIFT)
 
     private val allPerks = listOf(BlueA, BlueB, BlueC, BlueD, PurpleA, GoldA)
 
@@ -45,6 +50,145 @@ class PerkRollServiceTest {
     }
 
     private fun newState() = PlayerPerkState(UUID.randomUUID())
+
+    private fun PlayerPerkState.enqueue(vararg options: PerkDefinition, kind: OfferKind = OfferKind.NORMAL) {
+        pendingOffers.add(options.map { it.id })
+        pendingOfferKinds.add(kind)
+        pendingOrder.add(ChoiceKind.PERK)
+    }
+
+    @Test
+    fun `opening specialization repairs the pre-rolled offer without replacing the other two slots`() {
+        val state = newState()
+        val original = listOf(BlueB.id, BlueC.id, BlueD.id)
+        state.pendingOrder.add(ChoiceKind.TRAIT)
+        state.enqueue(BlueB, BlueC, BlueD)
+        state.consumeTraitChoice()
+
+        PerkRollBias.set(state, PerkArchetype.SWIFT)
+
+        val adjusted = state.currentOffer()!!
+        assertEquals(1, adjusted.count { it == BlueA.id })
+        assertEquals(2, original.indices.count { original[it] == adjusted[it] })
+        assertEquals(1, state.totalPending)
+    }
+
+    @Test
+    fun `specialization updates all queued normal offers without changing mixed choice order`() {
+        PerkRegistry.register(SwiftGold)
+        val state = newState()
+        state.enqueue(BlueB, PurpleA)
+        state.pendingOrder.add(ChoiceKind.TRAIT)
+        state.enqueue(BlueC, kind = OfferKind.BLUE)
+        state.enqueue(BlueD, GoldA)
+        val order = state.pendingOrder.toList()
+        val kinds = state.pendingOfferKinds.toList()
+
+        PerkRollBias.set(state, PerkArchetype.SWIFT)
+
+        assertEquals(order, state.pendingOrder)
+        assertEquals(kinds, state.pendingOfferKinds)
+        assertEquals(listOf(BlueC.id), state.pendingOffers[1])
+        for (index in listOf(0, 2)) {
+            assertEquals(2, state.pendingOffers[index].size)
+            assertEquals(1, state.pendingOffers[index].count { PerkRegistry.byId(it)?.archetype == PerkArchetype.SWIFT })
+        }
+        assertEquals(5, state.pendingOffers.flatten().distinct().size)
+    }
+
+    @Test
+    fun `unchanged offers keep their slots and later offers reserve their own matching perks`() {
+        val state = newState()
+        state.enqueue(BlueB, PurpleA)
+        state.enqueue(BlueC, BlueA, GoldA)
+        val originals = state.pendingOffers.toList()
+
+        PerkRollBias.set(state, PerkArchetype.SWIFT)
+
+        assertEquals(originals, state.pendingOffers)
+    }
+
+    @Test
+    fun `blocked owned or globally taken specialization cannot displace a queued option`() {
+        PerkRegistry.register(SwiftMythic)
+        val state = newState()
+        state.enqueue(BlueB, BlueC)
+        PerkExclusion.set(state, PerkArchetype.SWIFT)
+        PerkRollBias.set(state, PerkArchetype.SWIFT)
+        assertEquals(listOf(BlueB.id, BlueC.id), state.currentOffer())
+
+        PerkExclusion.clear(state)
+        state.ownedPerks.add(BlueA)
+        val other = PerkStateManager.getOrCreate(UUID.randomUUID())
+        try {
+            other.ownedPerks.add(SwiftMythic)
+            PerkRollBias.set(state, PerkArchetype.SWIFT)
+            assertEquals(listOf(BlueB.id, BlueC.id), state.currentOffer())
+        } finally {
+            PerkStateManager.forget(other.uuid)
+        }
+    }
+
+    @Test
+    fun `old saved offers are repaired once and stay stable when reopened`() {
+        PerkRegistry.register(SwiftGold)
+        val state = newState()
+        state.memory[PerkRollBias.KEY] = PerkArchetype.SWIFT.name
+        state.pendingOffers.add(listOf(BlueB.id, BlueC.id))
+        state.pendingOrder.add(ChoiceKind.PERK)
+        PerkRollBias.ensureSpecialization(state, 0)
+        val adjusted = state.currentOffer()!!.toList()
+        assertEquals(1, adjusted.count { PerkRegistry.byId(it)?.archetype == PerkArchetype.SWIFT })
+        repeat(10) { PerkRollBias.ensureSpecialization(state, 0) }
+        assertEquals(adjusted, state.currentOffer())
+    }
+
+    @Test
+    fun `pending high roll can still use the last gold perk after a blue offer`() {
+        val state = newState()
+        state.enqueue(BlueB, kind = OfferKind.BLUE)
+        state.enqueue(BlueC, BlueD)
+        PerkHighRarityOffer.markNext(state)
+
+        PerkRollBias.set(state, PerkArchetype.ARTISAN)
+
+        assertEquals(listOf(BlueB.id), state.currentOffer())
+        state.consumeOffer()
+        assertTrue(PerkHighRarityOffer.isNextPending(state))
+        assertEquals(listOf(GoldA.id), PerkHighRarityOffer.roll(state).map { it.id })
+    }
+
+    @Test
+    fun `specialization never displaces the only available streak slot`() {
+        val state = newState()
+        state.enqueue(PurpleA)
+        PerkStreakBonus.setArchetype(state, PerkArchetype.SEEKER)
+        state.memory["streak_current"] = "1"
+
+        PerkRollBias.set(state, PerkArchetype.SWIFT)
+
+        assertEquals(listOf(PurpleA.id), state.currentOffer())
+        assertTrue(PerkStreakBonus.isCurrent(state))
+    }
+
+    @Test
+    fun `current high rarity and streak guarantees survive specialization`() {
+        val hunterRed = object : DummyPerk("hunter_red", PerkRarity.RED, PerkArchetype.HUNTER) {}
+        PerkRegistry.register(hunterRed)
+        val state = newState()
+        state.enqueue(GoldA, hunterRed)
+        PerkHighRarityOffer.markCurrent(state)
+        PerkStreakBonus.setArchetype(state, PerkArchetype.ARTISAN)
+        state.memory["streak_current"] = "1"
+
+        PerkRollBias.set(state, PerkArchetype.SWIFT)
+        assertEquals(listOf(GoldA.id, hunterRed.id), state.currentOffer())
+        PerkRegistry.register(SwiftGold)
+        PerkRollBias.ensureSpecialization(state, 0)
+        assertEquals(listOf(GoldA.id, SwiftGold.id), state.currentOffer())
+        assertTrue(PerkStreakBonus.isCurrent(state))
+        assertTrue(PerkHighRarityOffer.isCurrentHigh(state))
+    }
 
     @Test
     fun `returns exactly 3 distinct options when pool is large enough`() {

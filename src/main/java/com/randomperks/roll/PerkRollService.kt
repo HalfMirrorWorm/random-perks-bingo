@@ -12,6 +12,13 @@ import kotlin.random.Random
  */
 object PerkRollService {
 
+    internal fun excludedIds(state: PlayerPerkState, extraExcluded: Set<String>): Set<String> {
+        val excluded = state.ownedPerks.mapTo(mutableSetOf()) { it.id }
+        excluded.addAll(extraExcluded)
+        state.pendingOffers.forEach { excluded.addAll(it) }
+        return excluded
+    }
+
     /**
      * 为单个玩家生成候选 (每位玩家独立抽取)。
      *
@@ -24,9 +31,7 @@ object PerkRollService {
         random: Random = Random.Default,
         extraExcluded: Set<String> = emptySet(),
     ): List<PerkDefinition> {
-        val excluded = state.ownedPerks.mapTo(mutableSetOf()) { it.id }
-        excluded.addAll(extraExcluded)
-        state.pendingOffers.forEach { excluded.addAll(it) }
+        val excluded = excludedIds(state, extraExcluded)
         val excludedArchetype = PerkExclusion.archetype(state)
 
         val options = rollOptionsExcluding(excluded, count, random, excludedArchetype).toMutableList()
@@ -52,9 +57,7 @@ object PerkRollService {
         random: Random = Random.Default,
         extraExcluded: Set<String> = emptySet(),
     ): List<PerkDefinition> {
-        val excluded = state.ownedPerks.mapTo(mutableSetOf()) { it.id }
-        excluded.addAll(extraExcluded)
-        state.pendingOffers.forEach { excluded.addAll(it) }
+        val excluded = excludedIds(state, extraExcluded)
         val excludedArchetype = PerkExclusion.archetype(state)
 
         val pool = PerkRegistry.all.filter {

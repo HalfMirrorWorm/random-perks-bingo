@@ -75,6 +75,8 @@ object PerkOfferService {
                     }
                 }
 
+                // 兼容旧存档中已经选过专精、但排队时还没应用保底的候选。
+                PerkRollBias.ensureSpecialization(state, 0)
                 val finalOffer = state.currentOffer() ?: return
                 val options = finalOffer.mapNotNull { PerkRegistry.byId(it) }
                 if (options.isEmpty()) {

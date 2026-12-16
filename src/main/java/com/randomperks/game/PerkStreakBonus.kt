@@ -86,6 +86,18 @@ object PerkStreakBonus {
         }
     }
 
+    private fun qualifies(perk: PerkDefinition, archetype: PerkArchetype, highOnly: Boolean): Boolean =
+        perk.archetype == archetype &&
+            (perk.rarity == PerkRarity.GOLD || (!highOnly && perk.rarity == PerkRarity.PURPLE))
+
+    /** 专精补位时，给专研保留唯一一个满足条件的候选。 */
+    internal fun protectedSlot(state: PlayerPerkState, options: List<PerkDefinition>): Int? {
+        if (!isCurrent(state) && !isPending(state)) return null
+        val chosen = archetype(state) ?: return null
+        val highOnly = PerkHighRarityOffer.isCurrentHigh(state)
+        return options.indices.singleOrNull { qualifies(options[it], chosen, highOnly) }
+    }
+
     /**
      * 确保 [options] 里有一个符合的紫色/金色流派词条。
      *
@@ -109,12 +121,7 @@ object PerkStreakBonus {
         if (PerkExclusion.archetype(state) == archetype) return false
 
         val highOnly = PerkHighRarityOffer.isCurrentHigh(state)
-        fun qualifies(perk: PerkDefinition): Boolean =
-            perk.archetype == archetype &&
-                (perk.rarity == PerkRarity.PURPLE || perk.rarity == PerkRarity.GOLD) &&
-                (!highOnly || perk.rarity == PerkRarity.GOLD)
-
-        if (options.any { qualifies(it) }) {
+        if (options.any { qualifies(it, archetype, highOnly) }) {
             if (isPending(state)) {
                 state.memory.remove(NEXT_KEY)
                 state.memory[CURRENT_KEY] = "1"
@@ -125,7 +132,7 @@ object PerkStreakBonus {
         val excluded = state.ownedPerks.mapTo(mutableSetOf()) { it.id }
         state.pendingOffers.forEach { excluded.addAll(it) }
         options.forEach { excluded.add(it.id) }
-        val pool = PerkRegistry.all.filter { qualifies(it) && it.id !in excluded }
+        val pool = PerkRegistry.all.filter { qualifies(it, archetype, highOnly) && it.id !in excluded }
         if (pool.isEmpty()) return false
 
         val replacement = pool.random()
