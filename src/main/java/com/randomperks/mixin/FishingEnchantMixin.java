@@ -16,7 +16,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * "渔者之幸" —— 持有词条的玩家钓鱼时, 浮标默认获得 **钓饵 III** 与 **海之眷顾 III**,
  * 不需要鱼竿附魔 (鱼竿本身附魔更高时保留更高等级)。
  *
- * <p>这两个值在浮标创建时就写进 final 字段, 之后只读, 所以在构造函数末尾直接抬到 3。
+ * <p>浮标的 luck 使用附魔等级，lureSpeed 使用等待时间缩减的 tick 数。
  */
 @Mixin(FishingHook.class)
 public abstract class FishingEnchantMixin {
@@ -39,6 +39,7 @@ public abstract class FishingEnchantMixin {
         if (!PerkBoostQuery.INSTANCE.hasLuckyFishing(owner)) return;
 
         this.randomperks$setLuckBonus(Math.max(luckBonus, 3));
-        this.randomperks$setWaitTimeReduction(Math.max(waitTimeReductionTicks, 3));
+        int reductionTicks = PerkBoostQuery.INSTANCE.luckyFishingReductionTicks(waitTimeReductionTicks);
+        this.randomperks$setWaitTimeReduction(reductionTicks);
     }
 }

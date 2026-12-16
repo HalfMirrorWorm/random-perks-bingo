@@ -1,6 +1,7 @@
 package com.randomperks.game
 
 import com.randomperks.state.PerkStateManager
+import net.minecraft.SharedConstants
 import net.minecraft.world.entity.Entity
 import net.minecraft.world.entity.ai.attributes.AttributeModifier
 import net.minecraft.world.entity.ai.attributes.Attributes
@@ -264,11 +265,15 @@ object PerkBoostQuery {
     fun hasOldSchoolCombat(player: ServerPlayer): Boolean =
         PerkStateManager.get(player.uuid)?.hasPerk("hunter_veteran") == true
 
-    // ---- "渔者之幸": 幸运 +8 与钓鱼的鹦鹉螺壳加成 (由 FishingLootMixin 调用) ----
+    // ---- "渔者之幸": 钓饵 III、海之眷顾 III 和额外鹦鹉螺壳 ----
 
     /** 玩家是否持有"渔者之幸" */
     fun hasLuckyFishing(player: ServerPlayer): Boolean =
         PerkStateManager.get(player.uuid)?.hasPerk("harvest_lucky_fishing") == true
+
+    /** 原版钓饵每级缩短 5 秒，III 级对应 15 秒（300 tick）。 */
+    fun luckyFishingReductionTicks(originalTicks: Int): Int =
+        originalTicks.coerceAtLeast(15 * SharedConstants.TICKS_PER_SECOND)
 
     // ---- "不死鸟": 免疫火焰伤害 (由 PhoenixMixin 在 LivingEntity.damage 拦截) ----
 
