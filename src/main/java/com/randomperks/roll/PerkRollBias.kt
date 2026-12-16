@@ -7,7 +7,6 @@ import com.randomperks.perk.PerkRegistry
 import com.randomperks.state.OfferKind
 import com.randomperks.state.PerkStateManager
 import com.randomperks.state.PlayerPerkState
-import com.randomperks.stats.PerkStatsService
 
 /**
  * "专精"特质: 玩家选定一个词条流派后, 之后每次普通三选一都至少包含一个该流派的词条。
@@ -62,7 +61,6 @@ object PerkRollBias {
         } ?: return
 
         state.pendingOffers[index] = offer.toMutableList().also { it[slot] = replacement.id }
-        PerkStatsService.recordOffered(listOf(replacement.id))
     }
 
     fun clear(state: PlayerPerkState) {

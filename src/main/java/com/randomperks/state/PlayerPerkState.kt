@@ -98,6 +98,22 @@ class PlayerPerkState(val uuid: UUID) {
     /** 词条自定义数据 (如"猎杀印记"记录的目标 UUID、偷窃目标等) */
     val memory: MutableMap<String, String> = mutableMapOf()
 
+    // 只有队首可以展示。沿用 memory 的存档机制，重连或重启后仍可识别同一组。
+    internal fun displayedIds(period: String): Set<String> {
+        if (memory["stats_period"] != period) return emptySet()
+        return memory["stats_displayed"]?.split(',')?.toSet().orEmpty()
+    }
+
+    internal fun rememberDisplay(period: String, ids: Set<String>) {
+        memory["stats_period"] = period
+        memory["stats_displayed"] = ids.joinToString(",")
+    }
+
+    internal fun clearDisplay() {
+        memory.remove("stats_period")
+        memory.remove("stats_displayed")
+    }
+
     fun hasPerk(id: String): Boolean = ownedPerks.any { it.id == id }
 
     /** 当前应展示的普通候选 (只有队首是 PERK 时才有) */
@@ -118,6 +134,7 @@ class PlayerPerkState(val uuid: UUID) {
     /** 消费队首的普通机会 */
     fun consumeOffer() {
         if (pendingOrder.firstOrNull() != ChoiceKind.PERK) return
+        clearDisplay()
         pendingOrder.removeAt(0)
         if (pendingOffers.isNotEmpty()) pendingOffers.removeAt(0)
         if (pendingOfferKinds.isNotEmpty()) pendingOfferKinds.removeAt(0)
@@ -125,7 +142,9 @@ class PlayerPerkState(val uuid: UUID) {
 
     /** 消费队首的特质机会 */
     fun consumeTraitChoice() {
-        if (pendingOrder.firstOrNull() == ChoiceKind.TRAIT) pendingOrder.removeAt(0)
+        if (pendingOrder.firstOrNull() != ChoiceKind.TRAIT) return
+        clearDisplay()
+        pendingOrder.removeAt(0)
     }
 
     /**
@@ -141,6 +160,7 @@ class PlayerPerkState(val uuid: UUID) {
 
         for (orderIndex in perkPositions.takeLast(count).sortedDescending()) {
             val offerIndex = pendingOrder.subList(0, orderIndex).count { it == ChoiceKind.PERK }
+            if (orderIndex == 0) clearDisplay()
             pendingOrder.removeAt(orderIndex)
             if (offerIndex in pendingOffers.indices) pendingOffers.removeAt(offerIndex)
             if (offerIndex in pendingOfferKinds.indices) pendingOfferKinds.removeAt(offerIndex)

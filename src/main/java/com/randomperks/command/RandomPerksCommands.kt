@@ -6,6 +6,7 @@ import com.randomperks.game.PerkOfferService
 import com.randomperks.game.PerkSession
 import com.randomperks.game.RewindService
 import com.randomperks.perk.PerkContext
+import com.randomperks.perk.PerkRarity
 import com.randomperks.perk.PerkRegistry
 import com.randomperks.perk.content.MythicPerks
 import com.randomperks.state.PerkStateManager
@@ -220,31 +221,61 @@ object RandomPerksCommands {
      * 所以报告给三样东西:
      * 1. 各稀有度的整体选取率 (该档 picked/offered), 作为基准;
      * 2. 每个词条相对**自己稀有度基准**的差值 (pt) —— 负得越多, 说明同档位里越不受欢迎;
-     * 3. 样本量标记: 抽到次数不足 [PerkStatsService.MIN_SAMPLES] 的用 `*` 标出。
+     * 3. 样本量标记: 展示次数不足 [PerkStatsService.MIN_SAMPLES] 的用 `*` 标出。
      *
      * @param ascending true = 最不受欢迎 (只统计样本足够的词条); false = 最受欢迎
      */
     private fun printStats(ctx: CommandContext<CommandSourceStack>, limit: Int, ascending: Boolean): Int {
+        val legacyPicks = PerkStatsService.legacyPicks()
+        if (legacyPicks > 0) {
+            ctx.source.sendSuccess({
+                Component.literal("[RandomPerks] 旧版的 $legacyPicks 次选择已单独保留，因缺少完整展示记录，未计入本期选取率。")
+            }, false)
+        }
         val all = PerkStatsService.entries()
         if (all.isEmpty()) {
-            ctx.source.sendSuccess({ Component.literal("[RandomPerks] 还没有统计数据。") }, false)
+            ctx.source.sendSuccess({ Component.literal("[RandomPerks] 本期还没有候选展示记录。") }, false)
             return 0
         }
 
         val summaries = PerkStatsService.raritySummaries()
-        val rarityRates = summaries.associate { it.rarity to it.rate }
-
-        // 概要
         val sinceText = PerkStatsService.since()?.let { "数据自 $it · " } ?: ""
         ctx.source.sendSuccess({
             Component.literal(
                 "[RandomPerks] 词条选取率 · $sinceText" +
-                    "累计抽到 ${PerkStatsService.totalOffered()} / 选中 ${PerkStatsService.totalPicked()}"
+                    "累计展示 ${PerkStatsService.totalOffered()} / 选中 ${PerkStatsService.totalPicked()}"
             )
         }, false)
 
+        val (traits, perks) = all.partition { it.rarity == PerkRarity.TRAIT }
+        val (traitSummary, perkSummaries) = summaries.partition { it.rarity == PerkRarity.TRAIT }
+        val perkCount = printStatsGroup(ctx, "普通词条", perks, perkSummaries, limit, ascending)
+        val traitCount = printStatsGroup(ctx, "特质", traits, traitSummary, limit, ascending)
+        if (!ascending) {
+            ctx.source.sendSuccess({
+                Component.literal("  * = 样本不足 (展示 < ${PerkStatsService.MIN_SAMPLES} 次)，仅供参考")
+            }, false)
+        }
+        return perkCount + traitCount
+    }
+
+    private fun printStatsGroup(
+        ctx: CommandContext<CommandSourceStack>,
+        label: String,
+        all: List<PerkStatsService.Entry>,
+        summaries: List<PerkStatsService.RaritySummary>,
+        limit: Int,
+        ascending: Boolean,
+    ): Int {
+        if (all.isEmpty()) return 0
+        val offered = all.sumOf { it.offered }
+        val picked = all.sumOf { it.picked }
+        ctx.source.sendSuccess({
+            Component.literal("[RandomPerks] $label · 展示 $offered / 选中 $picked · 选取率 ${percent(picked.toFloat() / offered)}")
+        }, false)
+        val rarityRates = summaries.associate { it.rarity to it.rate }
         // 稀有度基准 (加权: 该档整体的 picked/offered)
-        if (summaries.isNotEmpty()) {
+        if (summaries.size > 1) {
             ctx.source.sendSuccess({
                 val line = Component.literal("[RandomPerks] 稀有度基准: ")
                 summaries.forEachIndexed { index, summary ->
@@ -269,7 +300,7 @@ object RandomPerksCommands {
         }
         if (ranked.isEmpty()) {
             ctx.source.sendSuccess({
-                Component.literal("[RandomPerks] 还没有样本足够 (抽到 >= ${PerkStatsService.MIN_SAMPLES} 次) 的词条。")
+                Component.literal("[RandomPerks] 本组暂无展示满 ${PerkStatsService.MIN_SAMPLES} 次的候选。")
             }, false)
             return 0
         }
@@ -297,18 +328,13 @@ object RandomPerksCommands {
                     .append(rarityText)
                     .append(
                         Component.literal(
-                            ") · 抽到 ${entry.offered} / 选中 ${entry.picked} · " +
+                            ") · 展示 ${entry.offered} / 选中 ${entry.picked} · " +
                                 percent(entry.rate) + deltaText + sampleMark
                         )
                     )
             }, false)
         }
 
-        if (!ascending) {
-            ctx.source.sendSuccess({
-                Component.literal("  * = 样本不足 (抽到 < ${PerkStatsService.MIN_SAMPLES} 次), 仅供参考")
-            }, false)
-        }
         return ranked.size
     }
 

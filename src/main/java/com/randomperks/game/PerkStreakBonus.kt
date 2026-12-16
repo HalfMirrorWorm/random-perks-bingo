@@ -7,7 +7,6 @@ import com.randomperks.perk.PerkRegistry
 import com.randomperks.roll.PerkExclusion
 import com.randomperks.roll.PerkRollBias
 import com.randomperks.state.PlayerPerkState
-import com.randomperks.stats.PerkStatsService
 import net.minecraft.network.chat.Component
 import net.minecraft.server.level.ServerPlayer
 
@@ -148,7 +147,6 @@ object PerkStreakBonus {
         }
 
         options[replaceIndex] = replacement
-        PerkStatsService.recordOffered(listOf(replacement.id))
         state.memory.remove(NEXT_KEY)
         state.memory[CURRENT_KEY] = "1"
         return true

@@ -25,7 +25,6 @@ import com.randomperks.state.ChoiceKind
 import com.randomperks.state.OfferKind
 import com.randomperks.state.PerkStateManager
 import com.randomperks.state.PlayerPerkState
-import com.randomperks.stats.PerkStatsService
 import net.minecraft.network.chat.Component
 import net.minecraft.server.level.ServerPlayer
 import net.minecraft.world.item.ItemStack
@@ -343,7 +342,6 @@ object TraitPerks {
                 targetState.pendingOffers.add(ids)
                 targetState.pendingOfferKinds.add(OfferKind.NORMAL)
                 targetState.pendingOrder.add(ChoiceKind.PERK)
-                PerkStatsService.recordOffered(ids)
             }
 
             state.consumeUse(perk)

@@ -7,7 +7,6 @@ import com.randomperks.state.ChoiceKind
 import com.randomperks.state.OfferKind
 import com.randomperks.state.PerkStateManager
 import com.randomperks.state.PlayerPerkState
-import com.randomperks.stats.PerkStatsService
 
 /**
  * "屏蔽"特质的服务端辅助: 选定流派后, 立刻重抽所有包含该流派词条的待选机会。
@@ -45,7 +44,6 @@ object PerkExclusionService {
             if (options.isEmpty()) continue
 
             state.pendingOffers[i] = options.map { it.id }
-            PerkStatsService.recordOffered(options.map { it.id })
 
             if (i == 0 && headIsStreak && kind != OfferKind.BLUE) {
                 val adjusted = options.toMutableList()

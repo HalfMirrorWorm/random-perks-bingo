@@ -73,7 +73,6 @@ object PerkRefreshService {
         // 只替换队首普通机会; pendingOrder 不变, 仍然只消费 1 次刷新
         state.pendingOffers[0] = options.map { it.id }
         PerkRefreshCharges.consume(state)
-        com.randomperks.stats.PerkStatsService.recordOffered(options.map { it.id })
 
         PerkNetworking.sendOffer(
             player,

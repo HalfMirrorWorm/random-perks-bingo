@@ -804,6 +804,8 @@ object RewindService {
             state.useCounts.putAll(entry.useCounts)
             state.cooldowns.putAll(entry.cooldowns)
             state.memory.putAll(entry.memory)
+            // 统计已包含回溯前的选择，恢复的机会再次展示时形成新样本。
+            state.clearDisplay()
         }
 
         // The rewind perk itself is not undone: it stays owned and marked as used.

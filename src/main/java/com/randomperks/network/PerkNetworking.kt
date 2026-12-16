@@ -14,6 +14,8 @@ import com.randomperks.perk.content.SeekerPerks
 import com.randomperks.perk.content.SummonPerks
 import com.randomperks.perk.content.SwiftPerks
 import com.randomperks.perk.content.TraitPerks
+import com.randomperks.state.PerkStateManager
+import com.randomperks.stats.PerkStatsService
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking
 import net.minecraft.world.item.ItemStack
@@ -247,6 +249,7 @@ object PerkNetworking {
         if (!ServerPlayNetworking.canSend(player, PerkOfferS2C.ID)) return
         runCatching { ServerPlayNetworking.send(player, PerkOfferS2C(options, refreshCharges)) }
             .onFailure { RandomPerksMod.logger.warn("[RandomPerks] failed to send offer: {}", it.toString()) }
+            .onSuccess { recordDisplay(player, options) }
     }
 
     /** 下发特质选择候选 */
@@ -254,6 +257,12 @@ object PerkNetworking {
         if (!ServerPlayNetworking.canSend(player, TraitOfferS2C.ID)) return
         runCatching { ServerPlayNetworking.send(player, TraitOfferS2C(options)) }
             .onFailure { RandomPerksMod.logger.warn("[RandomPerks] failed to send trait offer: {}", it.toString()) }
+            .onSuccess { recordDisplay(player, options) }
+    }
+
+    private fun recordDisplay(player: ServerPlayer, options: List<PerkOptionData>) {
+        val state = PerkStateManager.get(player.uuid) ?: return
+        PerkStatsService.recordDisplay(state, options.map { it.id })
     }
 
     /** 打开"专精"流派选择器 */

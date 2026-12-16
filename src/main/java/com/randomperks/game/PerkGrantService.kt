@@ -96,7 +96,6 @@ object PerkGrantService {
                 state.pendingOffers.add(offer)
                 state.pendingOfferKinds.add(OfferKind.NORMAL)
                 state.pendingOrder.add(ChoiceKind.PERK)
-                com.randomperks.stats.PerkStatsService.recordOffered(offer)
                 added++
             }
 
@@ -175,7 +174,6 @@ object PerkGrantService {
                 state.pendingOffers.add(offer)
                 state.pendingOfferKinds.add(OfferKind.NORMAL)
                 state.pendingOrder.add(ChoiceKind.PERK)
-                com.randomperks.stats.PerkStatsService.recordOffered(offer)
             }
         }
         notifyChoices(player)
@@ -199,7 +197,6 @@ object PerkGrantService {
         state.pendingOffers.add(offer)
         state.pendingOfferKinds.add(OfferKind.BLUE)
         state.pendingOrder.add(ChoiceKind.PERK)
-        com.randomperks.stats.PerkStatsService.recordOffered(offer)
         notifyChoices(player)
         return true
     }

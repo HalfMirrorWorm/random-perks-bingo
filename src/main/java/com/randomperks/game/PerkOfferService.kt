@@ -18,6 +18,7 @@ import com.randomperks.state.ChoiceKind
 import com.randomperks.state.OfferKind
 import com.randomperks.state.PerkStateManager
 import com.randomperks.state.PlayerPerkState
+import com.randomperks.stats.PerkStatsService
 import net.minecraft.server.level.ServerPlayer
 import net.minecraft.network.chat.Component
 import net.minecraft.network.chat.contents.TranslatableContents
@@ -54,7 +55,6 @@ object PerkOfferService {
                         state.pendingOffers[0] = high.map { it.id }
                         PerkHighRarityOffer.clearNext(state)
                         PerkHighRarityOffer.markCurrent(state)
-                        com.randomperks.stats.PerkStatsService.recordOffered(high.map { it.id })
                     } else {
                         PerkHighRarityOffer.clearNext(state)
                         player.sendSystemMessage(
@@ -139,9 +139,9 @@ object PerkOfferService {
         if (perk.archetype != PerkArchetype.TRAIT) return
         if (state.hasPerk(perk.id)) return
 
+        PerkStatsService.recordPicked(state, perk.id)
         state.consumeTraitChoice()
         state.ownedPerks.add(perk)
-        com.randomperks.stats.PerkStatsService.recordPicked(perk.id)
         com.randomperks.recap.RecapService.recordPerkPick(player, perk.id)
         perk.onAcquire(PerkContext(player, state))
         PerkGrantService.notifyPerkListChanged(player)
@@ -189,7 +189,6 @@ object PerkOfferService {
             player.sendSystemMessage(RewindService.unavailableMessage(), true)
             return
         }
-        com.randomperks.stats.PerkStatsService.recordPicked(perk.id)
         com.randomperks.recap.RecapService.recordPerkPick(player, perk.id)
         perk.onAcquire(PerkContext(player, state))
         // 词条列表已变化: 触发"同流派联动"类词条的即时重算
@@ -234,6 +233,7 @@ object PerkOfferService {
     /** 逆转时间必须立即生效，检查点就绪前保留原候选、保底和待选次数。 */
     internal fun claimOffer(state: PlayerPerkState, perk: PerkDefinition): Boolean {
         if (perk === MythicPerks.TimeRewind && !RewindService.canBegin) return false
+        PerkStatsService.recordPicked(state, perk.id)
         state.consumeOffer()
         PerkHighRarityOffer.clearCurrent(state)
         PerkStreakBonus.clearCurrent(state)
@@ -340,8 +340,6 @@ object PerkOfferService {
 
         offer[index] = replacement.id
         state.pendingOffers[0] = offer
-        // 补位的词条也是玩家实际看到的候选, 计入统计
-        com.randomperks.stats.PerkStatsService.recordOffered(listOf(replacement.id))
         return true
     }
 
