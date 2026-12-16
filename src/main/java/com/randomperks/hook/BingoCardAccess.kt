@@ -15,7 +15,7 @@ object BingoCardAccess {
         RandomPerksHooks.resetLineCounts()
         for (team in state.teams.values) {
             val card = state.getCard(team) ?: continue
-            RandomPerksHooks.updateLineBaseline(team.id, card.getTeamScore(team).lines)
+            RandomPerksHooks.updateLineBaseline(team.id, card.countLines(team))
         }
     }
 }

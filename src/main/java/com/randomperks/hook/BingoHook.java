@@ -62,14 +62,12 @@ public final class BingoHook {
                 objectiveName
         );
 
-        // 完成格子后按"当前连线总数"补发连线奖励。
-        // bingo 自己的 sendLineCaptured 只在游戏目标为 Lines 时调用, 所以这里自己比较总数,
-        // 一次捕获同时完成多条连线时会按差值发多次。
+        // 格数胜利时 TeamScore.lines 固定为 0，特质奖励按棋盘实际完成的连线计算。
         if (card != null) {
             RandomPerksHooks.INSTANCE.onTeamLineCount(
                     team.getId(),
                     members,
-                    card.getTeamScore(team).getLines()
+                    card.countLines(team)
             );
         }
     }
@@ -79,7 +77,7 @@ public final class BingoHook {
         if (team == null || card == null) return;
         RandomPerksHooks.INSTANCE.updateLineBaseline(
                 team.getId(),
-                card.getTeamScore(team).getLines()
+                card.countLines(team)
         );
     }
 

@@ -1,5 +1,6 @@
 package com.randomperks.hook
 
+import me.jfenn.bingo.api.options.BingoGoal
 import me.jfenn.bingo.api.state.GameState
 import me.jfenn.bingo.common.card.BingoCard
 import me.jfenn.bingo.common.card.BingoCardEntry
@@ -41,6 +42,53 @@ class LineRewardTest {
 
     @AfterTest
     fun reset() = RandomPerksHooks.resetLineCounts()
+
+    @Test
+    fun `capturing the corner completes a row and diagonal under either victory goal`() {
+        for (goal in listOf(BingoGoal.Items(20), BingoGoal.Lines(3))) {
+            val team = addTeam(goal.javaClass.simpleName, 0)
+            val card = bingo.cards.last()
+            card.options.goal = goal
+            for (index in listOf(1, 2, 3, 4, 6, 12, 18, 24)) {
+                card.objectives.getValue("tile_$index").teamsAchieved[team.key] = Instant.EPOCH
+            }
+            assertEquals(0, card.countLines(team))
+            val corner = card.objectives.getValue("tile_0")
+            corner.teamsAchieved[team.key] = Instant.EPOCH
+            BingoHook.onItemCaptured(null, team, corner, card)
+
+            assertEquals(2, card.countLines(team))
+            // 拿格钩子已结算两条线，相同分数不再发奖，下一条只加一次。
+            assertEquals(0, RandomPerksHooks.recordLineCount(team.id, 2))
+            assertEquals(1, RandomPerksHooks.recordLineCount(team.id, 3))
+        }
+    }
+
+    @Test
+    fun `item goal losing one of two rows preserves the other line baseline`() {
+        val team = addTeam("red", 2)
+        val card = bingo.cards.single()
+        card.options.goal = BingoGoal.Items(20)
+        RandomPerksHooks.updateLineBaseline(team.id, 2)
+        val tile = card.objectives.getValue("tile_0")
+        tile.teamsAchieved.remove(team.key)
+        BingoHook.onItemLost(team, card)
+
+        tile.teamsAchieved[team.key] = Instant.EPOCH
+        assertEquals(1, RandomPerksHooks.recordLineCount(team.id, card.countLines(team)))
+    }
+
+    @Test
+    fun `restoring an item goal counts completed rows even when the score reports zero lines`() {
+        val team = addTeam("red", 2)
+        val card = bingo.cards.single()
+        card.options.goal = BingoGoal.Items(20)
+        assertEquals(0, card.getTeamScore(team).lines)
+        BingoCardAccess.restoreLineBaselines(bingo)
+
+        assertEquals(0, RandomPerksHooks.recordLineCount(team.id, 2))
+        assertEquals(2, RandomPerksHooks.recordLineCount(team.id, 4))
+    }
 
     @Test
     fun `restart restores each team's own card without paying for old lines`() {
