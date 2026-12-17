@@ -1,6 +1,7 @@
 package com.randomperks.client
 
 import com.randomperks.client.net.ClientPerkNetworking
+import com.randomperks.game.DashRules
 import com.randomperks.game.DoubleJumpGlideGate
 import com.randomperks.mixin.LivingEntityJumpVelocityInvoker
 import com.randomperks.network.DashC2S
@@ -25,16 +26,12 @@ import net.minecraft.world.phys.Vec3
 object AbilityHandler {
 
     private const val DOUBLE_JUMP_PERK = "swift_double_jump"
-    private const val DASH_PERK = "swift_dash"
 
     private var jumpHeldLastTick = false
     private var doubleJumpUsedThisAirTime = false
 
     private var sneakHeldLastTick = false
-    private var dashUsedThisAirTime = false
-
-    /** 冲刺的本地冷却截止时刻 (毫秒, System.currentTimeMillis) —— 服务端同样会校验 3 秒 */
-    private var dashCooldownUntilMillis = 0L
+    private var dashReadyAt = 0L
 
     /** 二段跳后仍按住跳跃键: 继续让出滑翔, 直到松手 (否则"按住不放"会立刻转成滑翔) */
     private var glideSuppressedUntilRelease = false
@@ -46,16 +43,16 @@ object AbilityHandler {
         ClientTickEvents.END_CLIENT_TICK.register { client ->
             val player = client.player
             if (player == null || client.gui.screen() != null) {
+                if (player == null) dashReadyAt = 0L
                 jumpHeldLastTick = false
                 sneakHeldLastTick = false
                 DoubleJumpGlideGate.suppress = false
                 return@register
             }
 
-            // 落地重置; 滑翔**不**重置 —— 与服务端"每段离地只允许一次"的 memory 标记保持一致
+            // 只有二段跳每段离地限用一次。落地不会提前结束冲刺冷却。
             if (player.onGround()) {
                 doubleJumpUsedThisAirTime = false
-                dashUsedThisAirTime = false
                 airTicks = 0
             } else {
                 airTicks++
@@ -95,26 +92,18 @@ object AbilityHandler {
                 )
             }
 
-            // 冲刺: 空中按潜行键 → 朝视线水平方向冲一次 (每次腾空限一次, 冷却 3 秒)
+            // 冲刺独立于二段跳的滑翔限制。每次按下潜行键只请求一次。
             val sneakPressed = client.options.keyShift.isDown
             val sneakJustPressed = sneakPressed && !sneakHeldLastTick
             sneakHeldLastTick = sneakPressed
 
-            if (sneakJustPressed && airborne && !dashUsedThisAirTime &&
-                System.currentTimeMillis() >= dashCooldownUntilMillis &&
-                ClientPerkNetworking.hasPerk(DASH_PERK)
+            if (sneakJustPressed && ClientPerkNetworking.hasPerk(DashRules.PERK_ID) &&
+                ClientPlayNetworking.canSend(DashC2S.ID)
             ) {
-                dashUsedThisAirTime = true
-                dashCooldownUntilMillis = System.currentTimeMillis() + 3_000L
-
-                // 本地预测: 只改水平分量, 垂直速度保持不变
-                val look = player.lookAngle
-                val horizontal = Vec3(look.x, 0.0, look.z)
-                val length = horizontal.length()
-                val dir = if (length < 1.0E-4) Vec3.directionFromRotation(0.0f, player.yRot) else horizontal.scale(1.0 / length)
-                player.deltaMovement = Vec3(dir.x * 0.9, player.deltaMovement.y, dir.z * 0.9)
-
-                if (ClientPlayNetworking.canSend(DashC2S.ID)) {
+                val now = player.level().gameTime
+                DashRules.velocityIfReady(player, now, dashReadyAt)?.let { velocity ->
+                    dashReadyAt = now + DashRules.COOLDOWN_TICKS
+                    player.deltaMovement = velocity
                     ClientPlayNetworking.send(DashC2S())
                 }
             }

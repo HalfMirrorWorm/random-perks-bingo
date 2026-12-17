@@ -2,6 +2,7 @@ package com.randomperks.perk.content
 
 import com.randomperks.effect.PerkEffects
 import com.randomperks.effect.PermanentEffects
+import com.randomperks.game.DashRules
 import com.randomperks.game.PerkAbilityService
 import com.randomperks.game.PerkBoostQuery
 import com.randomperks.game.PerkDownsideSuppression
@@ -324,16 +325,13 @@ object SwiftPerks {
         override fun icon() = ItemStack(Items.SUGAR)
     }
 
-    /** 金 · 疾风: **冲刺** —— 在空中按下潜行键, 朝视线水平方向冲刺一次 (每次腾空限一次, 冷却 3 秒)。
+    /** 金 · 疾风: **冲刺** —— 在空中按下潜行键，朝视线方向冲刺，冷却 3 秒。
      *  由客户端 AbilityHandler 检测按键, 服务端 PerkAbilityService.handleDash 验证并施加冲量。 */
     object Dash : PerkDefinition {
-        override val id = "swift_dash"
+        override val id = DashRules.PERK_ID
         override val rarity = PerkRarity.GOLD
         override val archetype = PerkArchetype.SWIFT
         override fun icon() = ItemStack(Items.WIND_CHARGE)
-
-        /** 重生后复位"每段离地一次"标记 (新实体的空中状态已重置) */
-        override fun onRespawn(ctx: PerkContext) = PerkAbilityService.clearDashUsed(ctx.player)
     }
 
     /** 金 · 疾风: **自动搭路** —— 手持圆石时, 自动在脚下铺设圆石。

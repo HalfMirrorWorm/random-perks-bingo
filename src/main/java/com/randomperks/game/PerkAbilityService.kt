@@ -70,41 +70,20 @@ object PerkAbilityService {
         PerkStateManager.get(player.uuid)?.memory?.remove(DOUBLE_JUMP_USED_KEY)
     }
 
-    // ---- "冲刺" ----
-
-    private const val DASH_PERK_ID = "swift_dash"
-    private const val DASH_USED_KEY = "dash_used"
-
-    /** 冲刺的水平速度 (格/tick) */
-    private const val DASH_SPEED = 0.9
-
-    /** 冲刺冷却: 3 秒 */
-    private const val DASH_COOLDOWN_TICKS = 3 * 20
-
     /**
      * 处理客户端的冲刺请求。
      * 服务端验证: 持有词条 / 在空中 / 未骑乘 / 冷却已结束 (与描述一致, 没有额外限制)。
      */
     fun handleDash(player: ServerPlayer) {
         if (!PerkSession.isEnabled()) return
-        if (player.onGround()) {
-            clearDashUsed(player)
-            return
-        }
-        if (player.getVehicle() != null) return
-
         val state = PerkStateManager.get(player.uuid) ?: return
-        if (!state.hasPerk(DASH_PERK_ID)) return
+        if (!state.hasPerk(DashRules.PERK_ID)) return
 
-        // 描述只写了"冷却 3 秒": 不再额外限制"每段离地只能冲一次"或"滑翔中不可用"
         val now = player.level().getServer().tickCount.toLong()
-        if (now < (state.cooldowns[DASH_PERK_ID] ?: 0L)) return   // 3 秒冷却
-
-        state.cooldowns[DASH_PERK_ID] = now + DASH_COOLDOWN_TICKS
-
-        // 朝**视线方向**冲刺 (含垂直分量), 不再只取水平分量
-        val dir = player.lookAngle
-        player.deltaMovement = Vec3(dir.x * DASH_SPEED, dir.y * DASH_SPEED, dir.z * DASH_SPEED)
+        val readyAt = state.cooldowns[DashRules.PERK_ID] ?: 0L
+        val velocity = DashRules.velocityIfReady(player, now, readyAt) ?: return
+        state.cooldowns[DashRules.PERK_ID] = now + DashRules.COOLDOWN_TICKS
+        player.deltaMovement = velocity
         player.syncVelocity = true
 
         player.level().playSound(
@@ -116,10 +95,5 @@ object PerkAbilityService {
             player.x, player.y + 0.4, player.z,
             8, 0.25, 0.15, 0.25, 0.02,
         )
-    }
-
-    /** 复位冲刺"每段离地一次"标记 (落地由 PlayerLandingMixin 调用) */
-    fun clearDashUsed(player: ServerPlayer) {
-        PerkStateManager.get(player.uuid)?.memory?.remove(DASH_USED_KEY)
     }
 }
