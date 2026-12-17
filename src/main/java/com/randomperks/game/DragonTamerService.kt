@@ -11,13 +11,10 @@ import net.minecraft.world.entity.decoration.ArmorStand
 import net.minecraft.world.entity.LivingEntity
 import net.minecraft.world.entity.Mob
 import net.minecraft.world.entity.ai.attributes.Attributes
-import net.minecraft.world.entity.boss.wither.WitherBoss
-import net.minecraft.world.entity.boss.enderdragon.EnderDragon
 import net.minecraft.world.entity.monster.Blaze
 import net.minecraft.world.entity.monster.Ghast
 import net.minecraft.world.entity.monster.Phantom
 import net.minecraft.world.entity.monster.Vex
-import net.minecraft.world.entity.monster.warden.Warden
 import net.minecraft.world.entity.animal.equine.AbstractHorse
 import net.minecraft.world.entity.ambient.Bat
 import net.minecraft.world.entity.animal.happyghast.HappyGhast
@@ -147,7 +144,7 @@ object DragonTamerService {
 
         val mob = target as? Mob ?: return false
         if (!mob.isAlive || mob.isRemoved) return false
-        if (isForbidden(mob)) return false
+        if (PerkBoss.isBoss(mob.javaClass)) return false
 
         val state = PerkStateManager.get(rider.uuid) ?: return false
         val now = rider.level().getServer().tickCount.toLong()
@@ -328,11 +325,6 @@ object DragonTamerService {
         }
         return best
     }
-
-    /** Boss 不可骑: 与"Boss 盲盒"的 Boss 名单一致 (含远古守卫者) */
-    private fun isForbidden(mob: Mob): Boolean =
-        mob is EnderDragon || mob is WitherBoss || mob is Warden ||
-            mob is net.minecraft.world.entity.monster.ElderGuardian
 
     private fun steeringOverride(mob: Mob): Boolean? =
         steeringOverride(mob.javaClass, mob.isSaddled(), mob.isWearingBodyArmor())

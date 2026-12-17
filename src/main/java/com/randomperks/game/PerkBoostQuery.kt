@@ -418,7 +418,7 @@ object PerkBoostQuery {
     fun hasSatiationStrike(player: ServerPlayer): Boolean =
         PerkStateManager.get(player.uuid)?.hasPerk("hunter_satiation_strike") == true
 
-    // ---- "宝可梦" (金): 鸡蛋砸中非 Boss 生物 → 变成刷怪蛋 (由 PokemonEggMixin 实现) ----
+    // ---- "宝可梦" (紫): 鸡蛋砸中非 Boss 生物 → 变成刷怪蛋 (由 PokemonEggMixin 实现) ----
 
     /** 玩家是否持有"宝可梦" */
     fun hasPokemon(player: ServerPlayer): Boolean =

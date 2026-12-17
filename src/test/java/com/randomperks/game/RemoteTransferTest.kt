@@ -1,11 +1,7 @@
 package com.randomperks.game
 
-import net.minecraft.SharedConstants
 import net.minecraft.core.component.DataComponents
-import net.minecraft.core.registries.BuiltInRegistries
-import net.minecraft.data.registries.VanillaRegistries
 import net.minecraft.network.chat.Component
-import net.minecraft.server.Bootstrap
 import net.minecraft.world.entity.player.Inventory
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
@@ -19,19 +15,7 @@ class RemoteTransferTest {
     companion object {
         @BeforeAll
         @JvmStatic
-        fun loadItemComponents() {
-            SharedConstants.tryDetectVersion()
-            val out = System.out
-            val err = System.err
-            try {
-                Bootstrap.bootStrap()
-            } finally {
-                System.setOut(out)
-                System.setErr(err)
-            }
-            val lookup = VanillaRegistries.createWorldLookup()
-            BuiltInRegistries.DATA_COMPONENT_INITIALIZERS.build(lookup).forEach { it.apply() }
-        }
+        fun loadItemComponents() = TestItemRegistry.load()
     }
 
     private fun fullInventory(bigBackpack: Boolean = false): Inventory {

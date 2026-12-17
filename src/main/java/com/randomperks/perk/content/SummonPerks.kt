@@ -4,6 +4,7 @@ import com.randomperks.effect.PerkEffects
 import com.randomperks.game.LoyalGuardService
 import com.randomperks.game.PerkApplicationHistory
 import com.randomperks.game.PerkBoostQuery
+import com.randomperks.game.PerkBoss
 import com.randomperks.game.PerkCounterService
 import com.randomperks.game.PerkGrantService
 import com.randomperks.game.RemoteTransferDelivery
@@ -439,16 +440,9 @@ object SummonPerks {
         override val archetype = PerkArchetype.SUMMON
         override fun icon() = ItemStack(Items.ENDER_DRAGON_SPAWN_EGG)
 
-        private val BOSS_EGGS = listOf(
-            Items.ENDER_DRAGON_SPAWN_EGG,
-            Items.WITHER_SPAWN_EGG,
-            Items.WARDEN_SPAWN_EGG,
-            Items.ELDER_GUARDIAN_SPAWN_EGG,
-        )
-
         override fun onAcquire(ctx: PerkContext) {
-            val egg = BOSS_EGGS[ctx.player.random.nextInt(BOSS_EGGS.size)]
-            PerkEffects.giveStack(ctx.player, ItemStack(egg))
+            val boss = PerkBoss.entries[ctx.player.random.nextInt(PerkBoss.entries.size)]
+            PerkEffects.giveStack(ctx.player, ItemStack(boss.spawnEgg))
         }
     }
 

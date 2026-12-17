@@ -30,10 +30,6 @@ import net.minecraft.world.entity.EntityType
 import net.minecraft.world.entity.ExperienceOrb
 import net.minecraft.world.entity.item.ItemEntity
 import net.minecraft.world.entity.Leashable
-import net.minecraft.world.entity.boss.wither.WitherBoss
-import net.minecraft.world.entity.boss.enderdragon.EnderDragon
-import net.minecraft.world.entity.monster.ElderGuardian
-import net.minecraft.world.entity.monster.warden.Warden
 import net.minecraft.world.entity.TamableAnimal
 import net.minecraft.world.entity.npc.villager.Villager
 import net.minecraft.world.entity.npc.wanderingtrader.WanderingTrader
@@ -537,11 +533,7 @@ object RewindService {
 
     private fun isImportant(entity: Entity): Boolean {
         if (entity is ServerPlayer) return false
-        if (entity is EnderDragon || entity is WitherBoss ||
-            entity is Warden || entity is ElderGuardian
-        ) {
-            return true
-        }
+        if (PerkBoss.isBoss(entity.javaClass)) return true
         if (entity is Villager || entity is WanderingTrader) return true
         if (entity.hasCustomName()) return true
         if (entity is TamableAnimal && entity.isTame) return true

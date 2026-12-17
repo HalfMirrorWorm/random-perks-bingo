@@ -533,7 +533,7 @@ object HarvestPerks {
         }
     }
 
-    /** 紫 · 唤法: **宝可梦** —— 获得 4 个鸡蛋; 你扔出的鸡蛋砸中非 Boss 生物时,
+    /** 紫 · 唤法: **宝可梦** —— 获得 16 个鸡蛋; 你扔出的鸡蛋砸中非 Boss 生物时,
      *  把它变成对应的刷怪蛋 (生物消失)。实现见 PokemonEggMixin。 */
     object Pokemon : PerkDefinition {
         override val id = "summon_pokemon"
