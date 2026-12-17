@@ -8,6 +8,7 @@
     "LivingEntityDamageMixin",
     "ConsumableBoostMixin",
     "CakeBoostMixin",
+    "RemoteTransferDropMixin",
     "FallBucketMixin",
     "CatAuraMixin",
     "EquipmentChangeMixin",

@@ -6,6 +6,7 @@ import com.randomperks.game.PerkApplicationHistory
 import com.randomperks.game.PerkBoostQuery
 import com.randomperks.game.PerkCounterService
 import com.randomperks.game.PerkGrantService
+import com.randomperks.game.RemoteTransferDelivery
 import com.randomperks.game.ResonanceService
 import com.randomperks.game.PerkSession
 import com.randomperks.game.PerkTargets
@@ -166,21 +167,13 @@ object SummonPerks {
             }
             if (taken.isEmpty()) return
 
-            // 在插入背包前把物品名抄下来 —— insertStack 会把 stack 的数量清零
+            // 投递会消耗取出的物品栈，先记录完整的传输清单。
             val itemSummary = summarize(taken)
 
-            // 目标背包放不下时, 剩余部分显式掉在他脚下 —— 不允许静默吞掉。
-            // 创造模式下原版 Inventory.add 放不下时会把剩余数量直接清成 0, 所以先算空间,
-            // 放不下就整份掉出来, 不能依赖 add 之后的剩余数量。
             for (stack in taken) {
-                val remaining = stack.copy()
-                if (target.isCreative && freeSpaceFor(target, remaining) < remaining.count) {
-                    target.spawnAtLocation(target.level() as ServerLevel, remaining)
-                    continue
-                }
-                target.inventory.add(remaining)
-                if (!remaining.isEmpty) {
-                    target.spawnAtLocation(target.level() as ServerLevel, remaining)
+                RemoteTransferDelivery.insert(target.inventory, stack)
+                if (!stack.isEmpty) {
+                    target.spawnAtLocation(target.level(), stack)?.addTag(RemoteTransferDelivery.DROP_TAG)
                 }
             }
             target.inventory.setChanged()
@@ -218,21 +211,6 @@ object SummonPerks {
                 if (stack.count > 1) text = text.append(Component.literal(" ×${stack.count}"))
             }
             return text
-        }
-
-        /** 目标背包还能放下多少个这种物品 (空格 + 可堆叠空间, 含副手) */
-        private fun freeSpaceFor(target: ServerPlayer, stack: ItemStack): Int {
-            val max = stack.maxStackSize
-            var space = 0
-            for (slot in (0 until SLOT_COUNT) + 40) {
-                val existing = target.inventory.getItem(slot)
-                if (existing.isEmpty) {
-                    space += max
-                } else if (ItemStack.isSameItemSameComponents(existing, stack)) {
-                    space += (max - existing.count).coerceAtLeast(0)
-                }
-            }
-            return space
         }
 
         /** 主背包里所有非空格子 */
