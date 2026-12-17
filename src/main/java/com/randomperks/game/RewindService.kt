@@ -777,6 +777,8 @@ object RewindService {
         // restoreProgress 已还原棋盘，清空旧词条后再同步，否则基准会被一并清掉。
         bingoState?.let { BingoCardAccess.restoreLineBaselines(it) }
 
+        // 从实际恢复这一刻起算，倒计时和分批还原方块的耗时都不应抵扣冷却。
+        val restoredAtTick = server.tickCount
         for (entry in snap.perks) {
             val state = PerkStateManager.getOrCreate(entry.uuid)
             state.pendingOffers.clear()
@@ -796,6 +798,7 @@ object RewindService {
             state.useCounts.putAll(entry.useCounts)
             state.cooldowns.putAll(entry.cooldowns)
             state.memory.putAll(entry.memory)
+            state.rebaseTimers(snap.ticks.toLong(), restoredAtTick)
             // 统计已包含回溯前的选择，恢复的机会再次展示时形成新样本。
             state.clearDisplay()
         }

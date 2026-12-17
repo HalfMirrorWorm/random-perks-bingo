@@ -3,6 +3,12 @@ package com.randomperks.state
 import com.randomperks.perk.PerkDefinition
 import java.util.UUID
 
+/** memory 中保存服务器绝对 tick 的键。剩余时长和次数不参与换算。 */
+private val ABSOLUTE_TICK_MEMORY_KEYS = setOf(
+    "homing_quiver_tick", // 上次补箭
+    "soul_out_end",       // 灵魂出窍结束
+)
+
 /**
  * 一个待选机会的类型。
  *
@@ -97,6 +103,18 @@ class PlayerPerkState(val uuid: UUID) {
 
     /** 词条自定义数据 (如"猎杀印记"记录的目标 UUID、偷窃目标等) */
     val memory: MutableMap<String, String> = mutableMapOf()
+
+    /** 读档和回溯在装回原始数据后各调用一次，保留记录当时的剩余冷却和已过时间。 */
+    internal fun rebaseTimers(savedAtTick: Long, currentTick: Int) {
+        if (savedAtTick < 0L) return // 旧存档没有记录保存时刻
+        val offset = currentTick.toLong() - savedAtTick
+        cooldowns.replaceAll { _, deadline -> (deadline + offset).coerceAtLeast(0L) }
+        for (key in ABSOLUTE_TICK_MEMORY_KEYS) {
+            val tick = memory[key]?.toLongOrNull() ?: continue
+            // 服务器重启后，上次补箭可能早于本进程的第 0 tick，必须保留这段已过时间。
+            memory[key] = (tick + offset).toString()
+        }
+    }
 
     // 只有队首可以展示。沿用 memory 的存档机制，重连或重启后仍可识别同一组。
     internal fun displayedIds(period: String): Set<String> {

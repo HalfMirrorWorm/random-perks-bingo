@@ -332,6 +332,12 @@ object SwiftPerks {
         override val rarity = PerkRarity.GOLD
         override val archetype = PerkArchetype.SWIFT
         override fun icon() = ItemStack(Items.WIND_CHARGE)
+
+        // 回溯、读档和重生都会重挂词条。即使已就绪也要清掉客户端先前预测的冷却。
+        override fun onRespawn(ctx: PerkContext) {
+            val now = ctx.player.level().getServer().tickCount.toLong()
+            ctx.player.connection.send(DashRules.cooldownPacket(now, ctx.state.cooldowns[id] ?: 0L))
+        }
     }
 
     /** 金 · 疾风: **自动搭路** —— 手持圆石时, 自动在脚下铺设圆石。

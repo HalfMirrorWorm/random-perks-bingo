@@ -8,6 +8,7 @@ import com.randomperks.network.DashC2S
 import com.randomperks.network.DoubleJumpC2S
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking
+import net.minecraft.client.Minecraft
 import net.minecraft.world.entity.EquipmentSlot
 import net.minecraft.world.item.Items
 import net.minecraft.network.protocol.game.ServerboundPlayerCommandPacket
@@ -32,6 +33,11 @@ object AbilityHandler {
 
     private var sneakHeldLastTick = false
     private var dashReadyAt = 0L
+
+    fun restoreDashCooldown(remainingTicks: Int) {
+        val now = Minecraft.getInstance().level?.gameTime ?: return
+        dashReadyAt = now + remainingTicks
+    }
 
     /** 二段跳后仍按住跳跃键: 继续让出滑翔, 直到松手 (否则"按住不放"会立刻转成滑翔) */
     private var glideSuppressedUntilRelease = false

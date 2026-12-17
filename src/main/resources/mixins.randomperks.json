@@ -80,6 +80,7 @@
     "GuraSharkSprintClientMixin",
     "PortableOpenClientMixin",
     "DoubleJumpGlideMixin",
+    "DashCooldownMixin",
     "MorphRendererMixin",
     "MorphEyeHeightMixin",
     "MorphSpawnMixin",
