@@ -62,8 +62,8 @@ object DragonTamerService {
     private data class Ride(
         val mob: Mob,
         val previousAiDisabled: Boolean,
-        /** 是否由本服务手动驱动; 马/猪/炽足兽, 以及已经把玩家当成控制者的生物交给原版 */
-        val manualControl: Boolean,
+        /** 马可以在骑乘中装卸鞍，驾驶方式随之切换。 */
+        var manualControl: Boolean,
         /** 手动驾驶的飞行生物会暂时关掉重力, 下马时还原 */
         val previousNoGravity: Boolean,
         val flying: Boolean,
@@ -133,6 +133,7 @@ object DragonTamerService {
                     active.remove(uuid)
                     continue
                 }
+                if (mob is AbstractHorse) updateHorseControl(ride, mob)
                 if (ride.manualControl) orient(rider, mob, ride.flying)
             }
         }
@@ -155,11 +156,7 @@ object DragonTamerService {
         if (!rider.startRiding(mob, true, true)) return false
         state.cooldowns[MOUNT_COOLDOWN_KEY] = now + MOUNT_COOLDOWN_TICKS
 
-        // 有鞍的马/猪/炽足兽, 以及套了挽具的快乐恶魂这类"玩家就是控制者"的生物,
-        // 原版已经用跳跃键上升, 不要再关掉 AI 跟它抢方向。
-        // 没鞍的马/猪/炽足兽原版不给骑, 这里按手动驾驶处理 (描述是"任意生物都可骑乘")。
-        val vanillaSteered = usesVanillaControl(mob) && mob.isSaddled()
-        val manual = !vanillaSteered && mob.controllingPassenger !== rider
+        val manual = steeringOverride(mob) ?: (mob.controllingPassenger !== rider)
         val flying = manual && isFlyingMount(mob)
         val previousAi = mob.isNoAi
         val previousNoGravity = mob.isNoGravity()
@@ -337,14 +334,27 @@ object DragonTamerService {
         mob is EnderDragon || mob is WitherBoss || mob is Warden ||
             mob is net.minecraft.world.entity.monster.ElderGuardian
 
-    private fun usesVanillaControl(mob: Mob): Boolean =
-        mob is AbstractHorse || mob is Pig || mob is Strider
+    private fun steeringOverride(mob: Mob): Boolean? =
+        steeringOverride(mob.javaClass, mob.isSaddled(), mob.isWearingBodyArmor())
 
-    /** 马/猪/炽足兽, 以及套了挽具的快乐恶魂, 继续用原版驾驶 */
-    fun isManuallySteered(mob: Mob): Boolean {
-        if (usesVanillaControl(mob)) return false
-        if (mob is HappyGhast && mob.isWearingBodyArmor()) return false
-        return true
+    /** true 由词条驾驶，false 交给原版。其他生物只在上马时查询原版控制者，避免递归。 */
+    internal fun steeringOverride(type: Class<out Mob>, saddled: Boolean, bodyArmor: Boolean): Boolean? = when {
+        // 换掉手中的钓竿也不能失去控制权。
+        Pig::class.java.isAssignableFrom(type) || Strider::class.java.isAssignableFrom(type) -> true
+        AbstractHorse::class.java.isAssignableFrom(type) -> !saddled
+        HappyGhast::class.java.isAssignableFrom(type) -> !bodyArmor
+        else -> null
+    }
+
+    /** 客户端等服务端同步停用 AI 后再接管，避免冷却期间通过原版上马也触发词条驾驶。 */
+    fun isManuallySteered(mob: Mob): Boolean = mob.isNoAi && steeringOverride(mob) != false
+
+    private fun updateHorseControl(ride: Ride, horse: AbstractHorse) {
+        val manual = !horse.isSaddled()
+        if (manual == ride.manualControl) return
+        ride.manualControl = manual
+        horse.setNoAi(manual || ride.previousAiDisabled)
+        if (manual) horse.navigation.stop()
     }
 
     fun isFlyingMount(mob: Mob): Boolean =

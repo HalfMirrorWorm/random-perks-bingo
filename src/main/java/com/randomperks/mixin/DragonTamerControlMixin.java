@@ -17,7 +17,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * 位置以载具移动包为准, 跟马、猪同一条链路。客户端那一半在
  * {@code DragonTamerControlClientMixin}。
  *
- * <p>马/猪/炽足兽和套了挽具的快乐恶魂走原版, 这里不改。
+ * <p>以服务端登记的骑乘记录为准，有鞍的马和套了挽具的快乐恶魂仍走原版。
  */
 @Mixin(Mob.class)
 public abstract class DragonTamerControlMixin {
@@ -27,7 +27,6 @@ public abstract class DragonTamerControlMixin {
         Mob self = (Mob) (Object) this;
         if (self.level().isClientSide()) return;
         if (!(self.getFirstPassenger() instanceof ServerPlayer rider)) return;
-        if (!DragonTamerService.INSTANCE.isManuallySteered(self)) return;
         if (DragonTamerService.INSTANCE.isManualRide(rider, self)) {
             cir.setReturnValue(rider);
         }
