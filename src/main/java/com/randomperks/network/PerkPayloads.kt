@@ -240,7 +240,7 @@ class PerkListRequestC2S : CustomPacketPayload {
     override fun type() = ID
 }
 
-/** C2S: 玩家在 V 界面点击了一个待使用的一次性词条 */
+/** C2S: 玩家在 V 界面点击可用词条 */
 class PerkActivateC2S(val perkId: String) : CustomPacketPayload {
     companion object {
         val ID = CustomPacketPayload.Type<PerkActivateC2S>(Identifier.fromNamespaceAndPath("random-perks-bingo", "perk_activate"))
@@ -258,7 +258,7 @@ data class PlayerPerkList(
     val uuid: UUID,
     val name: String,
     val perks: List<PerkOptionData>,
-    /** 已获得但还没使用的一次性词条 id (V 界面里闪烁, 点击触发) */
+    /** V 界面中可点击的词条 id，包含未连接的共鸣和仍有次数的贮藏词条。 */
     val pendingPerkIds: List<String> = emptyList(),
     /** 所属队伍的内部 id (无队伍为空串) */
     val teamId: String = "",

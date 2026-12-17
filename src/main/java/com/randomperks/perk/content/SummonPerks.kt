@@ -20,6 +20,7 @@ import com.randomperks.perk.PerkDefinition
 import com.randomperks.perk.PerkRarity
 import com.randomperks.perk.PerkRegistry
 import com.randomperks.state.PerkStateManager
+import com.randomperks.state.PlayerPerkState
 import net.minecraft.world.level.block.Blocks
 import net.minecraft.world.entity.EntityType
 import net.minecraft.world.entity.EntityTypes
@@ -285,7 +286,7 @@ object SummonPerks {
         }
     }
 
-    /** 紫 · 唤法: **共鸣** —— 获得时选择一名队友, 双方生命值累加为共享血池并始终同步。
+    /** 紫 · 唤法: **共鸣** —— 获得时选择队友，未连接时可在 V 界面重选。
      *  由 [ResonanceService] 维护 (每秒重算共享上限, 每 tick 同步当前生命, 一方死亡另一方同死)。 */
     object Resonance : PerkDefinition {
         override val id = ResonanceService.PERK_ID
@@ -295,17 +296,17 @@ object SummonPerks {
 
         private const val PURPOSE = "resonance"
 
-        override fun onAcquire(ctx: PerkContext) = openPicker(ctx.player)
+        override fun canActivate(state: PlayerPerkState) = !ResonanceService.isLinked(state.uuid)
 
-        override fun onRespawn(ctx: PerkContext) {
-            // 死亡/重启后链接已断开, 重生时再给一次选择机会
-            if (!ResonanceService.isLinked(ctx.player.uuid)) {
-                openPicker(ctx.player)
-            }
-        }
+        override fun onAcquire(ctx: PerkContext) = openPicker(ctx.player)
+        override fun onRespawn(ctx: PerkContext) = openPicker(ctx.player)
+        override fun onActivate(ctx: PerkContext) = openPicker(ctx.player)
 
         private fun openPicker(player: ServerPlayer) {
-            val candidates = candidates(player)
+            if (!PerkTargets.isActive(player) || ResonanceService.isLinked(player.uuid)) return
+            val candidates = player.level().getServer().playerList.players.filter {
+                ResonanceService.canLink(player, it)
+            }
             if (candidates.isEmpty()) {
                 player.sendSystemMessage(
                     Component.translatable("random-perks-bingo.message.resonance_no_target"),
@@ -324,29 +325,19 @@ object SummonPerks {
             if (!PerkSession.isEnabled()) return
 
             val state = PerkStateManager.get(player.uuid) ?: return
-            if (!state.hasPerk(id)) return
+            if (!state.hasPerk(id) || !canActivate(state)) return
 
-            val target = candidates(player).firstOrNull { it.uuid == uuid } ?: return
-            if (ResonanceService.link(player, target)) {
+            val target = player.level().getServer().playerList.getPlayer(uuid)
+            if (target != null && ResonanceService.link(player, target)) {
                 PerkApplicationHistory.record(target, id, player)
             } else {
-                player.sendSystemMessage(
-                    Component.translatable("random-perks-bingo.message.resonance_busy"),
-                    true,
-                )
+                val reason = if (ResonanceService.isLinked(uuid)) "resonance_busy" else "target_unavailable"
+                player.sendSystemMessage(Component.translatable("random-perks-bingo.message.$reason"), true)
             }
         }
 
         override fun onRemove(ctx: PerkContext) =
             ResonanceService.unlinkPlayer(ctx.player.uuid, true)
-
-        /** 候选: 同队、在线、存活、非旁观, 且不含自己 */
-        private fun candidates(player: ServerPlayer): List<ServerPlayer> {
-            val team = player.team?.name ?: return emptyList()
-            return player.level().getServer().playerList.players.filter {
-                it !== player && it.isAlive && !it.isSpectator && it.team?.name == team
-            }
-        }
     }
 
     /** 蓝 · 唤法 · 贮藏: **失眠** —— 点击使用并选择一名玩家, 在他附近生成 3 只幻翼,

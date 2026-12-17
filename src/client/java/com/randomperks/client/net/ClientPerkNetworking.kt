@@ -342,7 +342,7 @@ object ClientPerkNetworking {
         ClientPlayNetworking.send(PerkCatalogRequestC2S())
     }
 
-    /** 在 V 界面点击一个未使用的一次性词条, 请求服务端打开它的使用流程 */
+    /** 在 V 界面点击可用词条，请求服务端打开它的使用流程。 */
     fun activatePerk(perkId: String) {
         if (!ClientPlayNetworking.canSend(PerkActivateC2S.ID)) return
         ClientPlayNetworking.send(PerkActivateC2S(perkId))

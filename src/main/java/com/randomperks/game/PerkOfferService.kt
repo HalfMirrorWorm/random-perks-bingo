@@ -279,7 +279,7 @@ object PerkOfferService {
                     )
                 },
                 visiblePerks
-                    .filter { it.isOneTime && (otherState?.usesRemaining(it) ?: 0) > 0 }
+                    .filter { otherState != null && it.canActivate(otherState) }
                     .map { it.id },
                 team?.name ?: "",
                 team?.displayName?.string ?: "",
@@ -293,10 +293,10 @@ object PerkOfferService {
     }
 
     /**
-     * 玩家在 V 界面点击了一个一次性词条 → 触发它的使用流程。
+     * 玩家在 V 界面点击可用词条，按当前状态重新校验。
      *
      * 这里只负责"打开使用流程"(目标选择器 / 装备选择器 / 偷窃目标);
-     * 使用次数由各词条在效果真正生效时通过 [PlayerPerkState.consumeUse] 扣除,
+     * 贮藏词条的使用次数由各词条在效果真正生效时通过 [PlayerPerkState.consumeUse] 扣除,
      * 所以中途取消选择不会浪费词条。
      */
     fun handleActivate(player: ServerPlayer, perkId: String) {
@@ -304,7 +304,7 @@ object PerkOfferService {
 
         val state = PerkStateManager.get(player.uuid) ?: return
         val perk = state.ownedPerks.firstOrNull { it.id == perkId } ?: return
-        if (!perk.isOneTime || state.usesRemaining(perk) <= 0) return
+        if (!perk.canActivate(state)) return
 
         perk.onActivate(PerkContext(player, state))
     }

@@ -367,7 +367,7 @@ class PerkListScreen(
             context.fill(x + cardWidth - 1, y, x + cardWidth, y + CARD_HEIGHT, ScreenStyle.BORDER_HOVER)
         }
 
-        // 一次性词条还没用: 整张卡闪烁绿边, 提示"点我使用"
+        // 可点击的词条闪烁绿边，包括未连接的共鸣。
         if (pending && (System.currentTimeMillis() / 500L) % 2L == 0L) {
             val glow = ScreenStyle.TEXT_HIGHLIGHT
             context.fill(x, y, x + cardWidth, y + 1, glow)
@@ -383,8 +383,8 @@ class PerkListScreen(
         if (pending) {
             val hint = Component.translatable("random-perks-bingo.list.click_to_use")
             val hintX = x + cardWidth - 6 - font.width(hint)
-            // 窗口很窄时提示会和电池重叠, 这时只保留闪烁绿边
-            if (!perk.storable || hintX > batteryX + batteryWidth + 4) {
+            // 提示会与流派名或电池重叠时只保留闪烁绿边。
+            if (hintX > batteryX + batteryWidth + 4) {
                 context.text(font, hint, hintX, y + 15, ScreenStyle.TEXT_HIGHLIGHT)
             }
         }
@@ -456,7 +456,7 @@ class PerkListScreen(
             }
         }
 
-        // 点击自己的一次性词条 → 触发使用流程
+        // 只允许点击自己当前可用的词条。
         val current = players.getOrNull(selected)
         if (button == 1 && current != null && current.uuid == selfUuid() &&
             mouseX >= listLeft && mouseX <= listLeft + listWidth &&

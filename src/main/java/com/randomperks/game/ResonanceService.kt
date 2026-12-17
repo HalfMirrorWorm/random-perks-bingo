@@ -15,7 +15,7 @@ import net.minecraft.world.entity.ai.attributes.Attributes
 import java.util.UUID
 
 /**
- * "共鸣" (金 · 唤法) 的共享血池。
+ * "共鸣" (紫 · 唤法) 的共享血池。
  *
  * 两名玩家的最大生命相加作为共享上限, 当前生命始终取同一个值:
  *  - 任意一方受伤/回血, 另一边同步变化;
@@ -64,15 +64,22 @@ object ResonanceService {
         }
     }
 
+    /** 打开选择器和提交选择时共用，避免队友在选人期间换队、离线或与别人共鸣。 */
+    fun canLink(initiator: ServerPlayer, target: ServerPlayer): Boolean =
+        PerkTargets.isActive(initiator) && PerkTargets.isActive(target) &&
+            eligiblePair(
+                initiator.uuid, initiator.team?.name, isLinked(initiator.uuid),
+                target.uuid, target.team?.name, isLinked(target.uuid),
+            )
+
+    internal fun eligiblePair(
+        initiator: UUID, team: String?, linked: Boolean,
+        target: UUID, targetTeam: String?, targetLinked: Boolean,
+    ): Boolean = initiator != target && team != null && team == targetTeam && !linked && !targetLinked
+
     /** 建立共鸣; 任何条件不满足返回 false */
     fun link(initiator: ServerPlayer, target: ServerPlayer): Boolean {
-        if (initiator === target) return false
-        if (isLinked(initiator.uuid) || isLinked(target.uuid)) return false
-        if (!initiator.isAlive || !target.isAlive) return false
-        if (initiator.isSpectator || target.isSpectator) return false
-
-        val team = initiator.team?.name ?: return false
-        if (target.team?.name != team) return false
+        if (!canLink(initiator, target)) return false
 
         // 正常不会残留, 保险起见先清一次
         PerkEffects.removeAttribute(initiator, Attributes.MAX_HEALTH, HEALTH_MOD)
@@ -120,11 +127,11 @@ object ResonanceService {
 
         val refreshMax = server.tickCount % 20 == 0
         for (link in links.toList()) {
-            val a = server.playerList.getPlayer(link.initiator) ?: continue
-            val b = server.playerList.getPlayer(link.partner) ?: continue
+            val a = server.playerList.getPlayer(link.initiator)
+            val b = server.playerList.getPlayer(link.partner)
 
             // 发起者必须仍持有词条; 队伍变化或有人旁观/死亡则解除
-            if (PerkStateManager.get(a.uuid)?.hasPerk(PERK_ID) != true ||
+            if (a == null || b == null || PerkStateManager.get(a.uuid)?.hasPerk(PERK_ID) != true ||
                 a.isSpectator || b.isSpectator ||
                 a.team?.name == null || a.team?.name != b.team?.name
             ) {

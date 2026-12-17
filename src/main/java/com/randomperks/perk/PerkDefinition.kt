@@ -51,7 +51,10 @@ interface PerkDefinition {
      */
     val maxUses: Int get() = 1
 
-    /** 一次性词条的触发入口 (由 V 界面点击调用; 普通词条不会走到这里) */
+    /** V 界面的可点击状态与服务端点击校验共用。默认仅剩余次数大于零的贮藏词条可用。 */
+    fun canActivate(state: PlayerPerkState): Boolean = state.usesRemaining(this) > 0
+
+    /** 玩家在 V 界面点击可用词条时调用。 */
     fun onActivate(ctx: PerkContext) {}
 
     /**
