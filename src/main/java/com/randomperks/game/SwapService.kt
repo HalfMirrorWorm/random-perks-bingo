@@ -8,10 +8,10 @@ import net.minecraft.network.chat.Component
 import java.util.UUID
 
 /**
- * "何易位" (紫 · 唤法): 选择一名玩家, **5 秒倒计时后**传送到他的位置 (可跨维度)。
+ * "何易位" (金 · 唤法): 选择一名玩家, **5 秒倒计时后**传送到他的位置 (可跨维度)。
  *
  * <p>倒计时期间施放者与被选中的玩家都会在动作栏看到剩余秒数 —— 被选中的人有 5 秒反应时间。
- * 倒计时结束时若任意一方离线/死亡则取消 (词条**不消耗**); 只有传送成功才标记为已使用。
+ * 离线、死亡或传送失败不消耗词条。触发反制时由 [PerkCounterService] 单独结算。
  * 词条本身是一次性的 (由 [com.randomperks.perk.PerkDefinition.isOneTime] 控制)。
  */
 object SwapService {
@@ -74,14 +74,23 @@ object SwapService {
             state.ticksLeft--
             if (state.ticksLeft <= 0) {
                 pending.remove(casterUuid)
-                // "反制": 目标在传送真正发生前反制, 本次传送取消 (施放者的词条不消耗)
+                // 反制自行扣除一次使用机会并通知双方，不执行传送，也不写入回放。
                 if (PerkCounterService.tryCounter(target, caster, PERK_ID)) continue
-                if (teleportTo(caster, target)) {
-                    markUsed(caster)
-                    PerkApplicationHistory.record(target, PERK_ID, caster)
-                } else {
-                    caster.sendSystemMessage(Component.translatable("random-perks-bingo.message.swap_cancelled"), false)
+                if (!teleportTo(caster, target)) {
+                    caster.sendSystemMessage(Component.translatable("random-perks-bingo.message.swap_failed"), false)
+                    target.sendSystemMessage(Component.translatable("random-perks-bingo.message.swap_failed_target"), false)
+                    continue
                 }
+                markUsed(caster)
+                PerkApplicationHistory.record(target, PERK_ID, caster)
+                caster.sendSystemMessage(
+                    Component.translatable("random-perks-bingo.message.swap_teleported", target.name),
+                    false,
+                )
+                target.sendSystemMessage(
+                    Component.translatable("random-perks-bingo.message.swap_arrived", caster.name),
+                    false,
+                )
                 continue
             }
 
@@ -120,7 +129,7 @@ object SwapService {
         // 骑着东西的话先下来, 否则载具会留在原地
         caster.stopRiding()
 
-        caster.teleportTo(
+        return caster.teleportTo(
             target.level(),
             target.x, target.y, target.z,
             emptySet(),
@@ -128,16 +137,6 @@ object SwapService {
             caster.xRot,
             true,
         )
-
-        caster.sendSystemMessage(
-            Component.translatable("random-perks-bingo.message.swap_teleported", target.name),
-            false,
-        )
-        target.sendSystemMessage(
-            Component.translatable("random-perks-bingo.message.swap_arrived", caster.name),
-            false,
-        )
-        return true
     }
 
     /** 对局重置: 清掉所有未结算的倒计时 */
