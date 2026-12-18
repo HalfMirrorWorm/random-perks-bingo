@@ -31,6 +31,7 @@ import net.minecraft.core.registries.BuiltInRegistries
 import net.minecraft.tags.BlockTags
 import net.minecraft.tags.ItemTags
 import net.minecraft.resources.Identifier
+import com.randomperks.recap.RecapService
 
 /**
  * 丰饶 HARVEST —— 作物 / 树木 / 动物。
@@ -281,6 +282,7 @@ object HarvestPerks {
         private const val DURATION_MULTIPLIER = 2
 
         override fun onFoodEaten(ctx: PerkContext) {
+            RecapService.recordTrigger(ctx.player, id)
             val player = ctx.player
             val (effect, duration) = STEW_EFFECTS[player.random.nextInt(STEW_EFFECTS.size)]
             // 显示方式与原版炖菜略有出入: 不显示粒子 (保留图标) —— 避免与"回满"瞬间的视觉叠加
@@ -337,6 +339,7 @@ object HarvestPerks {
             val now = player.level().getServer().tickCount.toLong()
             if (now < (ctx.state.cooldowns[id] ?: 0L)) return
             ctx.state.cooldowns[id] = now + FISH_INTERVAL_TICKS
+            RecapService.recordTrigger(player, id)
             PerkEffects.giveStack(player, ItemStack(FISHES[player.random.nextInt(FISHES.size)]))
         }
     }
@@ -356,7 +359,7 @@ object HarvestPerks {
         const val TAG = "randomperks_summoned_horse"
 
         override fun onActivate(ctx: PerkContext) {
-            if (!summon(ctx)) return
+            if (!summon(ctx)) return PerkEffects.summonFailed(ctx.player)
             ctx.state.consumeUse(this)
             PerkGrantService.notifyPerkListChanged(ctx.player)
             // 前两次用完仍保留"点击使用"; 第三次用完时刷新一次列表把它移除
@@ -405,8 +408,7 @@ object HarvestPerks {
             horse.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MOVEMENT_SPEED)
                 ?.baseValue = HORSE_SPEED
             horse.health = HORSE_HEALTH.toFloat()
-            world.addFreshEntity(horse)
-            return true
+            return world.addFreshEntity(horse)
         }
 
         /** 召唤马的固定属性: 血量 50 (超原版上限 30), 跳跃力/速度取原版上限 */
@@ -482,8 +484,7 @@ object HarvestPerks {
         private const val DOG_ATTACK = 6.0
 
         override fun onAcquire(ctx: PerkContext) {
-            summon(ctx)
-            ctx.state.memory[TIMER_KEY] = SUMMON_INTERVAL_TICKS.toString()
+            ctx.state.memory[TIMER_KEY] = if (summon(ctx)) SUMMON_INTERVAL_TICKS.toString() else "0"
         }
 
         override fun onTick(ctx: PerkContext) {
@@ -492,6 +493,7 @@ object HarvestPerks {
                 // 死亡/旁观时先不重置计时, 等能召唤了立刻补上
                 if (summon(ctx)) {
                     ctx.state.memory[TIMER_KEY] = SUMMON_INTERVAL_TICKS.toString()
+                    RecapService.recordTrigger(ctx.player, id)
                 } else {
                     ctx.state.memory[TIMER_KEY] = "0"
                 }
@@ -528,8 +530,7 @@ object HarvestPerks {
             // 只提高上限不会回血, 要手动补满 (否则狗身上仍是驯服时的 20 血)
             wolf.health = DOG_HEALTH.toFloat()
 
-            world.addFreshEntity(wolf)
-            return true
+            return world.addFreshEntity(wolf)
         }
     }
 
@@ -641,7 +642,7 @@ object HarvestPerks {
                     net.minecraft.world.entity.ai.attributes.AttributeModifier.Operation.ADD_MULTIPLIED_BASE,
                 )
             )
-            world.addFreshEntity(ghast)
+            if (!world.addFreshEntity(ghast)) return PerkEffects.summonFailed(player)
 
             PerkEffects.giveStack(player, ItemStack(Items.LEAD, LEAD_COUNT))
 
@@ -677,6 +678,7 @@ object HarvestPerks {
                 return
             }
             ctx.state.memory[TIMER_KEY] = "0"
+            RecapService.recordTrigger(ctx.player, id)
             ctx.player.addEffect(
                 MobEffectInstance(MobEffects.SATURATION, EFFECT_TICKS, 0)
             )
@@ -779,6 +781,7 @@ object HarvestPerks {
             }
             ctx.state.memory[CARROT_TIMER_KEY] = "0"
             PerkEffects.giveStack(ctx.player, ItemStack(Items.GOLDEN_CARROT))
+            RecapService.recordTrigger(ctx.player, id)
         }
     }
 

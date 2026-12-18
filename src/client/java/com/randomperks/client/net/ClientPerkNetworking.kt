@@ -60,6 +60,7 @@ import com.randomperks.network.SoulOutS2C
 import com.randomperks.network.WaterBucketTotemS2C
 import com.randomperks.network.WeatherPickC2S
 import com.randomperks.network.WeatherSelectS2C
+import com.randomperks.network.PerkStatusS2C
 import net.minecraft.client.Minecraft
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
@@ -148,7 +149,14 @@ object ClientPerkNetworking {
 
         ClientPlayNetworking.registerGlobalReceiver(PerkListS2C.ID) { payload, context ->
             context.client().execute {
-                context.client().gui.setScreen(PerkListScreen(payload.pendingCount, payload.players))
+                pendingChoices = payload.pendingCount
+                context.client().gui.setScreen(PerkListScreen(payload.players))
+            }
+        }
+
+        ClientPlayNetworking.registerGlobalReceiver(PerkStatusS2C.ID) { payload, context ->
+            context.client().execute {
+                (context.client().gui.screen() as? PerkListScreen)?.updateStatus(payload)
             }
         }
 
@@ -263,7 +271,7 @@ object ClientPerkNetworking {
 
         ClientPlayNetworking.registerGlobalReceiver(StealOpenS2C.ID) { payload, context ->
             context.client().execute {
-                context.client().gui.setScreen(StealScreen(payload.targetName, payload.items))
+                context.client().gui.setScreen(StealScreen(payload.targetName, payload.items, payload.token))
             }
         }
 
@@ -272,7 +280,7 @@ object ClientPerkNetworking {
             context.client().execute {
                 context.client().gui.setScreen(
                     ItemSelectScreen(payload.items, payload.count) { slots ->
-                        sendItemSelect(payload.purpose, slots)
+                        sendItemSelect(payload.purpose, slots, payload.token)
                     },
                 )
             }
@@ -318,8 +326,8 @@ object ClientPerkNetworking {
         }
 
         // 断线时清理客户端状态 —— 否则"灵魂出窍"的相机可能卡在离体状态
-        ClientPlayConnectionEvents.DISCONNECT.register { _, _ ->
-            reset()
+        ClientPlayConnectionEvents.DISCONNECT.register { _, client ->
+            client.execute { reset() }
         }
     }
 
@@ -331,9 +339,9 @@ object ClientPerkNetworking {
     }
 
     /** 请求已获得词条列表 */
-    fun requestPerkList() {
+    fun requestPerkList(statusOnly: Boolean = false) {
         if (!ClientPlayNetworking.canSend(PerkListRequestC2S.ID)) return
-        ClientPlayNetworking.send(PerkListRequestC2S())
+        ClientPlayNetworking.send(PerkListRequestC2S(statusOnly))
     }
 
     /** 请求词条百科 */
@@ -361,15 +369,15 @@ object ClientPerkNetworking {
     }
 
     /** 选择偷取第 index 格的物品 */
-    fun pickSteal(index: Int) {
+    fun pickSteal(index: Int, token: UUID) {
         if (!ClientPlayNetworking.canSend(StealPickC2S.ID)) return
-        ClientPlayNetworking.send(StealPickC2S(index))
+        ClientPlayNetworking.send(StealPickC2S(index, token))
     }
 
     /** 提交多格物品选择 */
-    fun sendItemSelect(purpose: String, slots: List<Int>) {
+    fun sendItemSelect(purpose: String, slots: List<Int>, token: UUID) {
         if (!ClientPlayNetworking.canSend(ItemSelectC2S.ID)) return
-        ClientPlayNetworking.send(ItemSelectC2S(purpose, slots))
+        ClientPlayNetworking.send(ItemSelectC2S(token, purpose, slots))
     }
 
     /** 提交选择 */
@@ -452,6 +460,12 @@ object ClientPerkNetworking {
     }
 
     fun reset() {
+        ownedPerkIds = emptySet()
+        ClientPerkFlags.ownedPerkIds = emptySet()
+        ClientPerkFlags.suppressedDownside = ""
+        GlowMarkState.clear()
+        com.randomperks.client.AbilityHandler.reset()
+        com.randomperks.client.render.XrayRenderer.clear()
         pendingChoices = 0
         currentOptions = null
         SoulCameraClient.stop()

@@ -26,12 +26,12 @@ abstract class PerkGridScreen(
 
     override fun init() {
         val anchor = if (::layout.isInitialized) layout.firstVisibleIndex else 0
-        hint = font.split(Component.translatable(hintKey), (width - 32).coerceAtLeast(1))
+        hint = font.split(Component.translatable(hintKey, listKey()), (width - 32).coerceAtLeast(1))
         layout = PerkGridLayout(width, height, options.size, hint.size, anchor)
         cards = options.map { option ->
             val key = "random-perks-bingo.perk.${option.id}"
             val name = Component.translatable("$key.name").string
-            val description = Component.translatable("$key.desc")
+            val description = perkDescription(option.id)
             val limit = layout.textWidth
             val label = if (font.width(name) > limit) font.splitter.ellipsize(name, limit) else name
             val full = font.splitIgnoringLanguage(description, limit).map { it.string }

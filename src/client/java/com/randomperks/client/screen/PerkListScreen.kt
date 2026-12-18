@@ -4,6 +4,8 @@ import net.minecraft.client.input.MouseButtonEvent
 import com.randomperks.client.net.ClientPerkNetworking
 import com.randomperks.network.PerkOptionData
 import com.randomperks.network.PlayerPerkList
+import com.randomperks.network.LivePerk
+import com.randomperks.network.PerkStatusS2C
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.screens.Screen
@@ -17,7 +19,6 @@ import net.minecraft.network.chat.Component
  * 下面复用原来的两列卡片网格, 显示当前选中玩家的词条。
  */
 class PerkListScreen(
-    private val pendingCount: Int,
     private val players: List<PlayerPerkList>,
 ) : Screen(Component.translatable("random-perks-bingo.screen.my_perks")) {
 
@@ -25,9 +26,9 @@ class PerkListScreen(
         const val DIM_BACKGROUND = 0x90000000.toInt()
         const val COLUMNS = 2
         const val COL_GAP = 8
-        const val CARD_HEIGHT = 26
+        const val CARD_HEIGHT = 38
         const val ROW_GAP = 4
-        const val LIST_BOTTOM_MARGIN = 26
+        const val LIST_BOTTOM_MARGIN = 12
         const val MAX_WIDTH = 460
 
         const val TAB_TOP = 44
@@ -52,12 +53,25 @@ class PerkListScreen(
     private var scrollOffset = 0
     private var maxScroll = 0
     private var hovered = -1
+    private var live: PerkStatusS2C? = null
+    private var ticks = 0
+
+    fun updateStatus(status: PerkStatusS2C) {
+        live = status
+    }
+
+    override fun tick() {
+        super.tick()
+        if (++ticks % 10 == 0 && minecraft.player != null && players.getOrNull(selected)?.uuid == selfUuid()) {
+            ClientPerkNetworking.requestPerkList(statusOnly = true)
+        }
+    }
+
+    private fun available(current: PlayerPerkList, id: String): Boolean =
+        live?.let { it.entries[id]?.available == true } ?: (id in current.pendingPerkIds)
 
     private val sortState = PerkSortState()
     private var sortBoxes: List<Pair<PerkSortMode, IntArray>> = emptyList()
-
-    /** 本帧每张卡片的点击区域 (含当前排序/滚动后的位置) */
-    private val cardBoxes = mutableListOf<Pair<PerkOptionData, IntArray>>()
 
     private var listLeft = 0
     private var listWidth = 0
@@ -193,28 +207,19 @@ class PerkListScreen(
         } else {
             Component.translatable("random-perks-bingo.screen.my_perks")
         }
-        if (viewingOther) {
-            val titleWidth = font.width(title)
-            PlayerHeadRenderer.draw(context, current?.uuid, width / 2 - titleWidth / 2 - 12, 12)
-        }
-        context.centeredText(
-            font,
-            title,
-            width / 2, 16,
-            if (viewingOther) TeamColorUtil.forPlayer(current!!.uuid) else ScreenStyle.TEXT_NAME,
-        )
-
-        // 待选数只对自己有意义
-        if (current != null && current.uuid == self) {
-            context.centeredText(
-                font,
-                Component.translatable("random-perks-bingo.list.pending", pendingCount),
-                width / 2, 30,
-                if (pendingCount > 0) ScreenStyle.TEXT_HIGHLIGHT else ScreenStyle.TEXT_DIM,
-            )
+        val limit = (sortBoxes.last().second[0] - listLeft - 8).coerceAtLeast(24)
+        context.text(font, font.fitLabel(title.string, limit), listLeft, 8,
+            if (viewingOther) TeamColorUtil.forPlayer(current!!.uuid) else ScreenStyle.TEXT_NAME)
+        if (!viewingOther) {
+            val summary = Component.translatable("random-perks-bingo.list.pending", ClientPerkNetworking.pendingChoices)
+            live?.resonance?.let { summary.append("   ·   ").append(it) }
+            val label = font.fitLabel(summary.string, listWidth)
+            context.centeredText(font, label, width / 2, 28, ScreenStyle.TEXT_HIGHLIGHT)
+            if (mouseY in 24..39 && label != summary.string) {
+                context.setTooltipForNextFrame(font, summary, mouseX, mouseY)
+            }
         }
 
-        // 队伍父 tab (名称始终使用队伍颜色)
         for (tab in teamTabs) {
             val group = groups[tab.groupIndex]
             val active = tab.groupIndex == selectedTeam
@@ -270,8 +275,9 @@ class PerkListScreen(
         }
 
         val perks = sortState.sort(current?.perks.orEmpty())
-        cardBoxes.clear()
         if (perks.isEmpty()) {
+            maxScroll = 0
+            draggingScrollBar = false
             context.centeredText(
                 font,
                 Component.translatable("random-perks-bingo.list.empty"),
@@ -283,7 +289,7 @@ class PerkListScreen(
 
         // 计算滚动范围
         val bottom = listBottom()
-        val listHeight = bottom - listTop
+        val listHeight = (bottom - listTop).coerceAtLeast(1)
         val rows = (perks.size + COLUMNS - 1) / COLUMNS
         val rowHeight = CARD_HEIGHT + ROW_GAP
         val contentHeight = rows * rowHeight
@@ -295,24 +301,18 @@ class PerkListScreen(
         // 列表区域 (裁剪, 防止滚动时卡片画出界)
         context.enableScissor(listLeft - 4, listTop, listLeft + listWidth + 4, bottom)
 
-        // 只有自己的 tab 显示"点击使用"状态 —— 别人的词条不能由你触发
-        val pendingIds = if (current != null && current.uuid == self) {
-            current.pendingPerkIds.toSet()
-        } else {
-            emptySet()
-        }
-
+        val owner = current?.takeIf { it.uuid == self }
         for ((index, perk) in perks.withIndex()) {
             val row = index / COLUMNS
             val col = index % COLUMNS
             val x = listLeft + col * (cardWidth + COL_GAP)
             val y = listTop + row * rowHeight - scrollOffset
 
-            val isHovered = mouseX in x..(x + cardWidth) && mouseY in y..(y + CARD_HEIGHT)
+            if (y + CARD_HEIGHT <= listTop || y >= bottom) continue
+            val isHovered = mouseY in listTop until bottom && mouseX in x until (x + cardWidth) && mouseY in y until (y + CARD_HEIGHT)
             if (isHovered) hovered = index
-
-            cardBoxes.add(perk to intArrayOf(x, y, cardWidth, CARD_HEIGHT))
-            drawRow(context, perk, x, y, isHovered, pending = perk.id in pendingIds)
+            drawRow(context, perk, x, y, isHovered, owner != null && available(owner, perk.id),
+                if (owner != null) live?.entries?.get(perk.id) else null)
         }
 
         context.disableScissor()
@@ -332,16 +332,14 @@ class PerkListScreen(
             draggingScrollBar = false
         }
 
-        // 悬停时底部显示描述
+        // 悬停时显示完整状态和描述
         if (hovered in perks.indices) {
             val perk = perks[hovered]
-            val lines = font.split(Component.translatable("random-perks-bingo.perk.${perk.id}.desc"), width - 100)
-            var textY = height - 14 - lines.size * 10
-            context.fill(30, textY - 5, width - 30, height - 6, 0xC0000000.toInt())
-            for (line in lines) {
-                context.centeredText(font, line, width / 2, textY, ScreenStyle.TEXT_DESC)
-                textY += 10
-            }
+            val name = Component.translatable("random-perks-bingo.perk.${perk.id}.name").string
+            val status = if (viewingOther) null else live?.entries?.get(perk.id)?.label?.string
+            val desc = perkDescription(perk.id).string
+            val detail = if (status == null) desc else "$status\n$desc"
+            context.setTooltipForNextFrame(font, font.perkTooltip(name, detail, width), mouseX, mouseY)
         }
 
         super.extractRenderState(context, mouseX, mouseY, delta)
@@ -354,6 +352,7 @@ class PerkListScreen(
         y: Int,
         isHovered: Boolean,
         pending: Boolean,
+        info: LivePerk?,
     ) {
         val displayColor = ScreenStyle.rarityDisplayColor(perk.rarityOrdinal)
         val archetype = ScreenStyle.archetype(perk.archetypeOrdinal)
@@ -390,24 +389,28 @@ class PerkListScreen(
         }
 
         // 图标 (16x16, 垂直居中)
-        context.item(perk.icon, x + 8, y + 5)
+        context.item(perk.icon, x + 8, y + 10)
 
         // 名称 (品质色) + 流派 (灰色)
         context.text(
             font,
-            Component.translatable("random-perks-bingo.perk.${perk.id}.name"),
+            font.fitLabel(Component.translatable("random-perks-bingo.perk.${perk.id}.name").string, cardWidth - 35),
             x + 30, y + 5, displayColor,
         )
         context.text(font, archetypeLabel, x + 30, y + 15, ScreenStyle.TEXT_DIM)
         if (perk.storable) {
-            PerkBatteryRenderer.draw(context, batteryX, y + 15, perk.maxUses, perk.remainingUses)
+            PerkBatteryRenderer.draw(context, batteryX, y + 15, perk.maxUses, info?.remaining ?: perk.remainingUses)
         }
+        val detail = info?.label ?: Component.translatable("random-perks-bingo.rarity.${ScreenStyle.rarity(perk.rarityOrdinal).name.lowercase()}")
+        context.text(font, font.fitLabel(detail.string, cardWidth - 35), x + 30, y + 26,
+            if (pending) ScreenStyle.TEXT_HIGHLIGHT else ScreenStyle.TEXT_DESC)
     }
 
     override fun mouseClicked(event: MouseButtonEvent, doubleClick: Boolean): Boolean {
         val mouseX = event.x()
         val mouseY = event.y()
         val button = event.button()
+        if (button != 1) return super.mouseClicked(event, doubleClick)
         // 排序切换
         for ((mode, box) in sortBoxes) {
             if (mouseX in box[0].toDouble()..(box[0] + box[2]).toDouble() &&
@@ -419,7 +422,7 @@ class PerkListScreen(
         }
 
         // 左键点住滚动条/轨道开始拖动
-        if (button == 1 && isOverScrollBar(mouseX, mouseY)) {
+        if (isOverScrollBar(mouseX, mouseY)) {
             beginScrollDrag(mouseY)
             return true
         }
@@ -458,18 +461,21 @@ class PerkListScreen(
 
         // 只允许点击自己当前可用的词条。
         val current = players.getOrNull(selected)
-        if (button == 1 && current != null && current.uuid == selfUuid() &&
+        if (current != null && current.uuid == selfUuid() &&
             mouseX >= listLeft && mouseX <= listLeft + listWidth &&
             mouseY >= listTop && mouseY <= listBottom()
         ) {
-            for ((perk, box) in cardBoxes) {
-                if (mouseX in box[0].toDouble()..(box[0] + box[2]).toDouble() &&
-                    mouseY in box[1].toDouble()..(box[1] + box[3]).toDouble()
-                ) {
-                    if (perk.id in current.pendingPerkIds) {
-                        ClientPerkNetworking.activatePerk(perk.id)
-                        return true
-                    }
+            val perks = sortState.sort(current.perks)
+            val x = mouseX - listLeft
+            val y = mouseY - listTop + scrollOffset
+            val col = (x / (cardWidth + COL_GAP)).toInt()
+            val row = (y / (CARD_HEIGHT + ROW_GAP)).toInt()
+            if (col < COLUMNS && x % (cardWidth + COL_GAP) < cardWidth &&
+                y % (CARD_HEIGHT + ROW_GAP) < CARD_HEIGHT && mouseY < listBottom()) {
+                val perk = perks.getOrNull(row * COLUMNS + col)
+                if (perk != null && available(current, perk.id)) {
+                    ClientPerkNetworking.activatePerk(perk.id)
+                    return true
                 }
             }
         }

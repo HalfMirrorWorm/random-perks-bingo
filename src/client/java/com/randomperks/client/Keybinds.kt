@@ -9,11 +9,6 @@ import net.minecraft.resources.Identifier
 
 object Keybinds {
 
-    /** GLFW 键码。26.3 的客户端编译路径不再暴露 lwjgl，直接用键值。 */
-    private const val KEY_X = 88
-    private const val KEY_V = 86
-    private const val KEY_K = 75
-
     /**
      * 分类翻译键是 key.category.<命名空间>.<路径>，即 key.category.random-perks-bingo.main。
      */
@@ -35,7 +30,7 @@ object Keybinds {
             KeyMapping(
                 "key.random-perks-bingo.open_choices",
                 InputConstants.Type.KEYBOARD,
-                KEY_X,
+                InputConstants.KEY_X,
                 CATEGORY,
             )
         )
@@ -44,7 +39,7 @@ object Keybinds {
             KeyMapping(
                 "key.random-perks-bingo.open_perk_list",
                 InputConstants.Type.KEYBOARD,
-                KEY_V,
+                InputConstants.KEY_V,
                 CATEGORY,
             )
         )
@@ -53,7 +48,7 @@ object Keybinds {
             KeyMapping(
                 "key.random-perks-bingo.open_catalog",
                 InputConstants.Type.KEYBOARD,
-                KEY_K,
+                InputConstants.KEY_K,
                 CATEGORY,
             )
         )

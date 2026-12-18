@@ -9,6 +9,7 @@ import com.randomperks.state.OfferKind
 import com.randomperks.state.PerkStateManager
 import net.minecraft.network.chat.Component
 import net.minecraft.server.level.ServerPlayer
+import com.randomperks.recap.RecapService
 
 /**
  * "刷新"特质: 重新抽取当前普通三选一的候选。
@@ -72,7 +73,7 @@ object PerkRefreshService {
 
         // 只替换队首普通机会; pendingOrder 不变, 仍然只消费 1 次刷新
         state.pendingOffers[0] = options.map { it.id }
-        PerkRefreshCharges.consume(state)
+        if (PerkRefreshCharges.consume(state)) RecapService.recordTrigger(player, PERK_ID)
 
         PerkNetworking.sendOffer(
             player,

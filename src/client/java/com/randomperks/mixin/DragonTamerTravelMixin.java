@@ -3,8 +3,7 @@ package com.randomperks.mixin;
 import com.randomperks.game.ClientPerkFlags;
 import com.randomperks.game.DragonTamerMotion;
 import com.randomperks.game.DragonTamerService;
-import java.util.HashMap;
-import java.util.Map;
+import com.randomperks.client.AbilityHandler;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.entity.LivingEntity;
@@ -29,7 +28,6 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(LivingEntity.class)
 public abstract class DragonTamerTravelMixin {
 
-    private static final Map<Integer, Double> AIRBORNE_VERTICAL = new HashMap<>();
 
     @Inject(method = "travelRidden", at = @At("HEAD"), cancellable = true)
     private void randomperks$directDrive(Player controllingPlayer, Vec3 movementInput, CallbackInfo ci) {
@@ -43,10 +41,10 @@ public abstract class DragonTamerTravelMixin {
             mob.getInterpolation().cancel();
         }
 
-        double previousVertical = AIRBORNE_VERTICAL.getOrDefault(mob.getId(), 0.0);
+        double previousVertical = AbilityHandler.INSTANCE.previousVertical(mob.getId());
         Vec3 velocity = DragonTamerMotion.INSTANCE.velocity(
                 mob, player.getYRot(), player.getXRot(), player.input.keyPresses, previousVertical);
-        AIRBORNE_VERTICAL.put(mob.getId(), velocity.y);
+        AbilityHandler.INSTANCE.rememberVertical(mob.getId(), velocity.y);
 
         mob.setDeltaMovement(velocity);
         mob.move(MoverType.SELF, velocity);

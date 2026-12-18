@@ -9,6 +9,7 @@ import net.minecraft.server.level.ServerPlayer
 import net.minecraft.world.effect.MobEffects
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.component.CustomData
+import com.randomperks.recap.RecapService
 
 /**
  * "喵人斧" 的一次性标记与用后惩罚。
@@ -43,6 +44,7 @@ object NyaAxeService {
 
     /** 命中已结算、原版即将扣除耐久时调用。 */
     fun onUsed(player: ServerPlayer) {
+        RecapService.recordTrigger(player, "artisan_nya_axe")
         if (recordUse(PerkStateManager.get(player.uuid))) {
             PerkEffects.permanentEffect(player, MobEffects.WEAKNESS, 0)
         }

@@ -290,6 +290,7 @@ object PerkOfferService {
         }
 
         PerkNetworking.sendPerkList(player, state.totalPending, players)
+        PerkNetworking.sendStatus(player)
     }
 
     /**

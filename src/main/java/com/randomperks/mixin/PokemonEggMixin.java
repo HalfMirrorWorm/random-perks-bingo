@@ -50,5 +50,6 @@ public class PokemonEggMixin {
         // 先掉蛋再移除 (dropStack 需要实体还活着才能拿到位置)
         living.spawnAtLocation(world, new ItemStack(egg.get().value()));
         living.discard();
+        com.randomperks.recap.RecapService.INSTANCE.recordTrigger(player, "summon_pokemon");
     }
 }

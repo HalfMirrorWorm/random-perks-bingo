@@ -13,6 +13,7 @@ import net.minecraft.stats.Stats
 import net.minecraft.server.level.ServerPlayer
 import net.minecraft.world.InteractionHand
 import net.minecraft.world.level.gameevent.GameEvent
+import com.randomperks.recap.RecapService
 
 /**
  * "复活甲" (紫 · 匠造) 的服务端逻辑。
@@ -50,6 +51,7 @@ object ReviveArmorService {
         if (state.memory[USED_KEY] == "1") return false
 
         state.memory[USED_KEY] = "1"
+        RecapService.recordTrigger(player, PERK_ID)
 
         // 与原版 checkTotemDeathProtection 一致: 记"使用不死图腾"统计、
         // 触发"死后余生"进度, 并发一条物品使用振动

@@ -24,3 +24,24 @@ internal fun Font.perkTooltip(name: String, description: String, screenWidth: In
     val width = (screenWidth / 2 - 20).coerceIn(1, 240)
     return split(Component.literal(name), width) + split(Component.literal(description), width)
 }
+
+internal fun listKey() = com.randomperks.client.Keybinds.openPerkList.translatedKeyMessage
+
+internal fun perkDescription(id: String): Component {
+    val key = "random-perks-bingo.perk.$id.desc"
+    return if (id == "summon_resonance") Component.translatable(key, listKey()) else Component.translatable(key)
+}
+
+internal fun Font.fitLabel(text: String, maxWidth: Int): String =
+    if (width(text) <= maxWidth) text else splitter.ellipsize(text, maxWidth)
+
+fun catalogColumns(width: Int, longestName: Int): Int =
+    when {
+        width < 260 -> 1
+        width + 6 < 3 * (longestName + 39).coerceIn(136, 162) -> 2
+        else -> 3
+    }
+
+fun matchesPerk(query: String, name: String, description: String, id: String): Boolean =
+    query.isBlank() || name.contains(query.trim(), true) || description.contains(query.trim(), true) ||
+        id.contains(query.trim(), true)

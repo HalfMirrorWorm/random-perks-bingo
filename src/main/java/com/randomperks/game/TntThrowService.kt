@@ -8,6 +8,7 @@ import net.minecraft.server.level.ServerPlayer
 import net.minecraft.server.level.ServerLevel
 import net.minecraft.world.InteractionResult
 import net.minecraft.world.InteractionHand
+import com.randomperks.recap.RecapService
 
 /**
  * "TNT 投手" (紫 · 猎杀) —— 手持 TNT 右键时改为**抛射**一枚点燃的 TNT, 而不是放置方块。
@@ -51,11 +52,6 @@ object TntThrowService {
     private fun throwTnt(player: ServerPlayer) {
         val world = player.level() as? ServerLevel ?: return
 
-        // 消耗一个 TNT (创造模式不消耗)
-        if (!player.isCreative) {
-            player.getItemInHand(InteractionHand.MAIN_HAND).shrink(1)
-        }
-
         val tnt = PrimedTnt(
             world,
             player.x,
@@ -65,6 +61,11 @@ object TntThrowService {
         )
         tnt.setFuse(FUSE_TICKS)
         tnt.setDeltaMovement(player.lookAngle.scale(SPEED))
-        world.addFreshEntity(tnt)
+        if (!world.addFreshEntity(tnt)) {
+            com.randomperks.effect.PerkEffects.summonFailed(player)
+            return
+        }
+        if (!player.isCreative) player.mainHandItem.shrink(1)
+        RecapService.recordTrigger(player, "summon_tnt_throw")
     }
 }

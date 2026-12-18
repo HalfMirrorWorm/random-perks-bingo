@@ -4,7 +4,8 @@ import com.randomperks.RandomPerksMod
 import com.randomperks.effect.PerkEffects
 import com.randomperks.network.PerkNetworking
 import com.randomperks.state.PerkStateManager
-import com.randomperks.state.PlayerPerkState
+import com.randomperks.state.InventorySelection
+import com.randomperks.state.takeSelection
 import net.minecraft.server.level.ServerPlayer
 import net.minecraft.network.chat.Component
 import java.util.UUID
@@ -18,18 +19,8 @@ import java.util.UUID
 object StealService {
 
     const val PERK_ID = "seeker_pickpocket"
-    const val TARGET_KEY = "pickpocket_target"
-
-    /** 玩家背包格数 (快捷栏 9 + 主背包 27) */
     private const val SLOT_COUNT = 36
 
-    /** 取物时再次检查，避免目标死亡或换队后继续操作旧背包。 */
-    fun resolveTarget(player: ServerPlayer, state: PlayerPerkState): ServerPlayer? {
-        val uuid = state.memory[TARGET_KEY]?.let { runCatching { UUID.fromString(it) }.getOrNull() }
-        return PerkTargets.resolve(player, uuid, enemiesOnly = true)
-    }
-
-    /** 玩家点击词条时调用: 下发候选玩家列表, 由玩家自己挑 (没有候选就提示) */
     fun handleRequest(player: ServerPlayer) {
         if (!PerkSession.isEnabled()) return
 
@@ -37,7 +28,7 @@ object StealService {
         if (!state.hasPerk(PERK_ID)) return
         if (state.isUsed(PERK_ID)) return   // 已经偷过: 不再弹选择器
 
-        state.memory.remove(TARGET_KEY)
+        state.selection = null
         val targets = PerkTargets.candidates(player, enemiesOnly = true)
         if (targets.isEmpty()) {
             player.sendSystemMessage(Component.translatable("random-perks-bingo.message.steal_no_target"), true)
@@ -53,31 +44,28 @@ object StealService {
         val state = PerkStateManager.get(player.uuid) ?: return
         if (!state.hasPerk(PERK_ID) || state.isUsed(PERK_ID)) return
 
-        state.memory.remove(TARGET_KEY)
+        state.selection = null
         val target = PerkTargets.resolve(player, uuid, enemiesOnly = true) ?: return
-        state.memory[TARGET_KEY] = target.uuid.toString()
 
         val items = (0 until SLOT_COUNT).map { target.inventory.getItem(it).copy() }
-        PerkNetworking.sendStealOpen(player, target.name.string, items)
+        val snapshot = InventorySelection(PERK_ID, target.uuid, items)
+        state.selection = snapshot
+        PerkNetworking.sendStealOpen(player, target.name.string, items, snapshot.token)
     }
 
     /** 客户端选择了目标背包的第 index 格 */
-    fun handlePick(player: ServerPlayer, index: Int) {
+    fun handlePick(player: ServerPlayer, index: Int, token: UUID) {
         if (!PerkSession.isEnabled()) return
-        if (index !in 0 until SLOT_COUNT) return
+        if (index !in 0 until SLOT_COUNT || !PerkTargets.isActive(player)) return
 
         val state = PerkStateManager.get(player.uuid) ?: return
         if (!state.hasPerk(PERK_ID)) return
         if (state.isUsed(PERK_ID)) return   // 已经偷过
 
-        val target = resolveTarget(player, state)
-        state.memory.remove(TARGET_KEY)
-        if (target == null) return
-        if (target.inventory.getItem(index).isEmpty) {
-            player.sendSystemMessage(
-                Component.translatableWithFallback("random-perks-bingo.message.steal_slot_empty", "该格物品已被移走，请重新选择。"),
-                true,
-            )
+        val snapshot = state.takeSelection(PERK_ID, token) ?: return
+        val target = PerkTargets.resolve(player, snapshot.target, enemiesOnly = true) ?: return
+        if (!snapshot.matches(listOf(index), 1, target.inventory::getItem)) {
+            player.sendSystemMessage(Component.translatable("random-perks-bingo.message.inventory_changed"), true)
             return
         }
         if (PerkCounterService.tryCounter(target, player, PERK_ID)) return

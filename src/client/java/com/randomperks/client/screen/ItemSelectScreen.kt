@@ -36,7 +36,6 @@ class ItemSelectScreen(
 
     private var gridLeft = 0
     private var gridTop = 0
-    private var hovered = -1
     private var confirmButton: Button? = null
 
     override fun init() {
@@ -49,7 +48,7 @@ class ItemSelectScreen(
             .bounds(width / 2 - 60, gridTop + ROWS * CELL + 24, 120, 20)
             .build()
             .also { button ->
-                button.active = false
+                button.active = required > 0 && selected.size == required
                 addRenderableWidget(button)
             }
     }
@@ -73,7 +72,6 @@ class ItemSelectScreen(
             width / 2, gridTop + ROWS * CELL + 8, ScreenStyle.TEXT_HIGHLIGHT,
         )
 
-        hovered = -1
         var hoveredStack: ItemStack? = null
 
         for (index in 0 until COLS * ROWS) {
@@ -86,7 +84,6 @@ class ItemSelectScreen(
 
             val isHovered = !isEmpty && mouseX in x until (x + CELL - 2) && mouseY in y until (y + CELL - 2)
             if (isHovered) {
-                hovered = index
                 hoveredStack = stack
             }
 
@@ -113,11 +110,12 @@ class ItemSelectScreen(
         val mouseX = event.x()
         val mouseY = event.y()
         val button = event.button()
-        if (button == 1 && hovered >= 0) {
-            if (hovered in selected) {
-                selected.remove(hovered)
+        val index = slotAt(mouseX, mouseY, gridLeft, gridTop, COLS, CELL, items.size, 2)
+        if (button == 1 && index >= 0 && !items[index].isEmpty) {
+            if (index in selected) {
+                selected.remove(index)
             } else if (selected.size < required) {
-                selected.add(hovered)
+                selected.add(index)
             }
             confirmButton?.active = selected.size == required
             return true

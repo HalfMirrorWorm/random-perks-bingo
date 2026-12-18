@@ -52,6 +52,8 @@ object SwapService {
     }
 
     /** 该施放者是否正在倒计时中 */
+    internal fun ticksLeft(id: UUID) = pending[id]?.ticksLeft
+
     fun isCountingDown(caster: ServerPlayer): Boolean = pending.containsKey(caster.uuid)
 
     private fun tick(server: MinecraftServer) {

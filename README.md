@@ -2,17 +2,19 @@
 
 这是一个为 [Yet Another Bingo](https://modrinth.com/mod/yet-another-minecraft-bingo) 加入局内随机词条的 Fabric 扩展。**队伍拿下一格，每位在线队员各自三选一。每新连成一条线，大家再各选一个特质。** 队友可以分工，一人靠「连锁挖矿」收集矿石，另一人用「二段跳」赶路。选到「转移」特质，还能把多余的选择机会送给队友。
 
-当前维护的 `main` 和 `26.3` 分支面向 **Minecraft 26.3**，Mod 版本为 **0.1.6**。本版共定义 **152 项**，包括 7 个流派的 139 个词条和 13 个灰色特质，支持简体中文和英文。
+当前维护的 `main` 和 `26.3` 分支面向 **Minecraft 26.3**，Mod 版本为 **0.1.7**。本版共定义 **152 项**，包括 7 个流派的 139 个词条和 13 个灰色特质，支持简体中文和英文。
 
 [下载与安装](#下载与安装) · [版本对照](#版本对照) · [开局与按键](#开局与按键) · [词条与特质](#词条与特质) · [管理员指令](#管理员指令) · [构建与测试](#构建与测试)
 
 ## 下载与安装
 
+**0.1.7 需要客户端和服务端同步更新。** 词条状态与背包选择的网络消息已有变化。升级前请先关闭游戏和服务器，移除旧版 JAR，保留已有存档和配置。
+
 **玩 Minecraft 26.3 请选 `26.3` 分支构建。** [Releases 中的 v0.1.5](https://github.com/HalfMirrorWorm/random-perks-bingo/releases/tag/v0.1.5) 对应 Minecraft 1.21.6～1.21.8。不同游戏版本的分支可能使用相同的 Mod 版本号，选包时先核对 Minecraft 版本。
 
 1. 登录 GitHub，打开 [Build & Release](https://github.com/HalfMirrorWorm/random-perks-bingo/actions/workflows/build.yml?query=branch%3A26.3)，进入最近一次成功的 `26.3` 构建，在页面底部 **Artifacts** 下载 `mod-jar` 并解压。也可以[从源码构建](#构建与测试)。
 2. 准备 Java 25，为 Minecraft 26.3 的[客户端](https://fabricmc.net/use/installer/)和[服务端](https://fabricmc.net/use/server/)安装 Fabric Loader。按照下表准备与游戏版本匹配的依赖。
-3. 关闭游戏和服务器，将 Fabric API、Fabric Language Kotlin、Yet Another Bingo 和 `random-perks-bingo-0.1.6.jar` 一起放进各自的 `mods` 目录。每个模组只保留一个版本。
+3. 关闭游戏和服务器，将 Fabric API、Fabric Language Kotlin、Yet Another Bingo 和 `random-perks-bingo-0.1.7.jar` 一起放进各自的 `mods` 目录。每个模组只保留一个版本。
 4. 启动服务器，用装有**同一份扩展 JAR** 的客户端加入。服务端会在登录阶段检查扩展版本。客户端缺少扩展或版本号不符时，登录界面会显示原因。
 
 ### Minecraft 26.3 依赖
@@ -33,7 +35,7 @@
 
 | Minecraft | 源码分支 | 编译用 Yet Another Bingo | Java | 扩展版本 |
 | --- | --- | --- | --- | --- |
-| 26.3.x | [26.3](https://github.com/HalfMirrorWorm/random-perks-bingo/tree/26.3) / [main](https://github.com/HalfMirrorWorm/random-perks-bingo/tree/main) | `2.15.0+mc26.3` | 25 | 0.1.6 |
+| 26.3.x | [26.3](https://github.com/HalfMirrorWorm/random-perks-bingo/tree/26.3) / [main](https://github.com/HalfMirrorWorm/random-perks-bingo/tree/main) | `2.15.0+mc26.3` | 25 | 0.1.7 |
 | 26.2.x | [26.2](https://github.com/HalfMirrorWorm/random-perks-bingo/tree/26.2) | `2.15.0+mc26.2` | 25 | 0.1.5 |
 | 26.1.x | [26.1](https://github.com/HalfMirrorWorm/random-perks-bingo/tree/26.1) | `2.15.0+mc26.1` | 25 | 0.1.5 |
 | 1.21.11 | [1.21.11](https://github.com/HalfMirrorWorm/random-perks-bingo/tree/1.21.11) | `2.9.7+mc1.21.11` | 21 | 0.1.5 |
@@ -48,10 +50,17 @@
 | --- | --- |
 | `X` | 按获得顺序打开下一次选择。开局先选特质，再按一次 `X` 打开普通三选一。 |
 | `V` | 按队伍、玩家查看已获得的词条。点击自己的贮藏词条发动效果，电池每亮一格代表还可用一次。未建立共鸣时，点击「共鸣」可重新选择队友。 |
-| `K` | 打开词条百科，按流派筛选、排序并查看本局收集进度。已获得的词条会高亮显示。 |
+| `K` | 打开词条百科，按名称、描述或 ID 搜索，按流派筛选、排序并查看本局收集进度。已获得的词条会高亮显示。 |
 | `Esc` | 暂时关闭选择界面，保留尚未使用的选择机会。 |
 
 按键可在「选项 → 按键控制 → 随机词条 Bingo」中修改。卡片文字显示省略号时，鼠标悬停即可阅读完整说明。特质、净化和升华界面可用滚轮或拖动滚动条浏览。
+
+### 0.1.7 的操作与状态
+
+- 默认键位已适配 26.3。保留玩家已有绑定。若沿用了旧版小键盘键位，可在按键设置里重置这三项。界面提示会跟随重新绑定的按键。
+- 打开自己的 `V` 列表时，每半秒刷新一次状态。可查看技能冷却、周期补给、顺风而行和矿脉嗅觉的流派加成、装备与环境条件、净化状态。共鸣双方都能查看队友和当前共享生命。断开时按各自生命上限比例分配剩余生命。
+- 顺手牵羊和远程传输在提交时复核所选物品的种类、数量与组件。如果物品已改变，请重新选择，不扣次数。传送时钟传送失败不扣时钟，也不开始冷却。
+- 上局回顾新增「词条统计」。使用次数按贮藏次数实际扣除统计，包含被反制的使用。触发次数按已接入的明确事件统计，例如冲刺、二段跳、周期补给、反制、复活与共鸣建立。常驻属性不逐秒累计，初始物资不算周期补给。旧回顾不会补算历史事件。
 
 ### 一局中怎样获得奖励
 
@@ -164,7 +173,7 @@
 ./gradlew build
 ```
 
-可安装的文件位于 `build/libs/random-perks-bingo-0.1.6.jar`。带 `-sources.jar` 后缀的文件是源码包。
+可安装的文件位于 `build/libs/random-perks-bingo-0.1.7.jar`。带 `-sources.jar` 后缀的文件是源码包。
 
 | Gradle 任务 | 用途 |
 | --- | --- |

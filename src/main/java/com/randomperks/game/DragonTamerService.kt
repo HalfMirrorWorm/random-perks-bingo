@@ -29,6 +29,7 @@ import net.minecraft.world.phys.HitResult
 import net.minecraft.world.phys.Vec3
 import net.minecraft.world.level.ClipContext
 import java.util.UUID
+import com.randomperks.recap.RecapService
 
 /**
  * "驯龙高手" (金 · 唤法) 的服务端逻辑。
@@ -152,6 +153,7 @@ object DragonTamerService {
 
         if (!rider.startRiding(mob, true, true)) return false
         state.cooldowns[MOUNT_COOLDOWN_KEY] = now + MOUNT_COOLDOWN_TICKS
+        RecapService.recordTrigger(rider, PERK_ID)
 
         val manual = steeringOverride(mob) ?: (mob.controllingPassenger !== rider)
         val flying = manual && isFlyingMount(mob)
@@ -187,6 +189,7 @@ object DragonTamerService {
 
         val cooldown = DragonTamerAbility.use(player, mob, target, aim) ?: return false
         state.cooldowns[PERK_ID] = now + cooldown
+        RecapService.recordTrigger(player, PERK_ID)
         player.swing(InteractionHand.MAIN_HAND, SwingAnimation.DEFAULT, true)
         return true
     }

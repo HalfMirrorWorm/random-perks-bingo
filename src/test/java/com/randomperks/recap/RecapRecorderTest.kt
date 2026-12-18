@@ -19,6 +19,37 @@ class RecapRecorderTest {
     private val blue = RecapTeam("blue", "蓝队", 0x0000FF)
     private var now = 1_000_000L
 
+    @Test
+    fun `activity survives restart and continuation without altering last recap`() {
+        val first = recorder()
+        first.start("a", listOf(red), 0, 0)
+        first.recordActivity("1", "Alex", "red", "summon_horse", false)
+        first.finish("a")
+        val previous = first.last!!
+        first.start("a", listOf(red), 0, 1)
+        first.recordActivity("1", "Alex", "red", "summon_horse", false)
+        repeat(5) { first.recordActivity("1", "Alex", "red", "swift_dash", true) }
+        first.saveProgress()
+        val second = recorder()
+        second.start("a", listOf(red), 0, 1)
+        second.finish("a")
+        val rows = second.last!!.activity
+        assertEquals(1, previous.activity.single().uses)
+        assertEquals(2, rows.single { it.perkId == "summon_horse" }.uses)
+        assertEquals(5, rows.single { it.perkId == "swift_dash" }.triggers)
+        second.start("b", listOf(red), 0, 2)
+        second.finish("b")
+        assertTrue(second.last!!.activity.isEmpty())
+    }
+
+    @Test
+    fun `old recap without activity still opens`() {
+        Files.createDirectories(lastFile.parent)
+        Files.writeString(lastFile, """{"gameId":"before","endedAt":10}""")
+        assertEquals("before", recorder().last?.gameId)
+        assertTrue(recorder().last!!.activity.isEmpty())
+    }
+
     private fun recorder() = RecapRecorder(lastFile, activeFile) { now }
 
     @Test

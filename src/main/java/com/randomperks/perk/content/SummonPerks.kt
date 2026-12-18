@@ -21,6 +21,8 @@ import com.randomperks.perk.PerkRarity
 import com.randomperks.perk.PerkRegistry
 import com.randomperks.state.PerkStateManager
 import com.randomperks.state.PlayerPerkState
+import com.randomperks.state.InventorySelection
+import com.randomperks.state.takeSelection
 import net.minecraft.world.level.block.Blocks
 import net.minecraft.world.entity.EntityType
 import net.minecraft.world.entity.EntityTypes
@@ -76,11 +78,9 @@ object SummonPerks {
 
         private const val PURPOSE = "remote_transfer"
 
-        /** 已选中的队友 uuid, 等待玩家挑选物品 */
-        private const val TARGET_KEY = "remote_transfer_target"
-
         override fun onActivate(ctx: PerkContext) {
             val player = ctx.player
+            ctx.state.selection = null
             val candidates = candidates(player)
             if (candidates.isEmpty()) {
                 player.sendSystemMessage(
@@ -112,6 +112,7 @@ object SummonPerks {
             if (state.isUsed(id)) return
 
             // 校验: 必须是当下的合法候选, 防止客户端伪造 uuid 传给队外玩家
+            state.selection = null
             val target = candidates(player).firstOrNull { it.uuid == uuid }
             if (target == null) {
                 player.sendSystemMessage(
@@ -129,41 +130,36 @@ object SummonPerks {
                 return
             }
 
-            state.memory[TARGET_KEY] = target.uuid.toString()
             val items = (0 until SLOT_COUNT).map { player.inventory.getItem(it).copy() }
-            PerkNetworking.sendItemSelectOpen(player, PURPOSE, items, TRANSFER_COUNT)
+            val snapshot = InventorySelection(id, target.uuid, items)
+            state.selection = snapshot
+            PerkNetworking.sendItemSelectOpen(player, PURPOSE, items, TRANSFER_COUNT, snapshot.token)
         }
 
         /** 客户端提交选中的物品格 → 传送过去 */
-        fun handleItemPick(player: ServerPlayer, slots: List<Int>) {
+        fun handleItemPick(player: ServerPlayer, slots: List<Int>, token: UUID) {
             if (!PerkSession.isEnabled()) return
 
             val state = PerkStateManager.get(player.uuid) ?: return
             if (!state.hasPerk(id)) return
             if (state.isUsed(id)) return
 
-            val targetUuid = state.memory[TARGET_KEY]
-                ?.let { runCatching { UUID.fromString(it) }.getOrNull() }
-                ?: return
-            val target = candidates(player).firstOrNull { it.uuid == targetUuid }
+            if (!PerkTargets.isActive(player)) return
+            val snapshot = state.takeSelection(id, token) ?: return
+            val target = candidates(player).firstOrNull { it.uuid == snapshot.target }
             if (target == null) {
-                state.memory.remove(TARGET_KEY)
-                player.sendSystemMessage(
-                    Component.translatable("random-perks-bingo.message.remote_transfer_no_target"),
-                    true,
-                )
+                player.sendSystemMessage(Component.translatable("random-perks-bingo.message.remote_transfer_no_target"), true)
                 return
             }
 
-            // 校验: 选中的格数必须等于"最多 4 格且不超过现有非空格数", 且互不重复、都非空
-            val nonEmpty = (0 until SLOT_COUNT).count { !player.inventory.getItem(it).isEmpty }
-            val required = minOf(TRANSFER_COUNT, nonEmpty)
-            val distinct = slots.toSet()
-            if (required == 0 || slots.size != required || distinct.size != slots.size) return
-            if (distinct.any { it !in 0 until SLOT_COUNT || player.inventory.getItem(it).isEmpty }) return
+            val required = minOf(TRANSFER_COUNT, itemSlots(player).size)
+            if (!snapshot.matches(slots, required, player.inventory::getItem)) {
+                player.sendSystemMessage(Component.translatable("random-perks-bingo.message.inventory_changed"), true)
+                return
+            }
 
             val taken = mutableListOf<ItemStack>()
-            for (slot in distinct) {
+            for (slot in slots) {
                 val stack = player.inventory.removeItemNoUpdate(slot)
                 if (!stack.isEmpty) taken += stack
             }
@@ -181,7 +177,6 @@ object SummonPerks {
             target.inventory.setChanged()
 
             state.markUsed(id)
-            state.memory.remove(TARGET_KEY)
             PerkApplicationHistory.record(target, id, player)
             PerkGrantService.notifyPerkListChanged(player)
             PerkGrantService.syncAbilities(player)
@@ -230,8 +225,7 @@ object SummonPerks {
             // 死亡界面上的队友仍留在玩家列表里, 物品塞进尸体会直接消失, 必须排除
             return player.level().getServer().playerList.players.filter {
                 it.getUUID() != player.uuid &&
-                    it.isAlive &&
-                    !it.isSpectator &&
+                    PerkTargets.isActive(it) &&
                     it.team?.name == myTeam
             }
         }
@@ -309,7 +303,7 @@ object SummonPerks {
             }
             if (candidates.isEmpty()) {
                 player.sendSystemMessage(
-                    Component.translatable("random-perks-bingo.message.resonance_no_target"),
+                    Component.translatable("random-perks-bingo.message.resonance_no_target", Component.keybind("key.random-perks-bingo.open_perk_list")),
                     true,
                 )
                 return
@@ -396,11 +390,10 @@ object SummonPerks {
 
                 phantom.setPhantomSize(1)
                 phantom.setTarget(target)
-                world.addFreshEntity(phantom)
-                spawned++
+                if (world.addFreshEntity(phantom)) spawned++
             }
 
-            if (spawned <= 0) return
+            if (spawned <= 0) return PerkEffects.summonFailed(player)
 
             // 被选中的玩家会拿到一把多重射击的弩和 16 根光灵箭
             val crossbow = ItemStack(Items.CROSSBOW)
@@ -414,11 +407,11 @@ object SummonPerks {
             PerkGrantService.syncAbilities(player)
 
             player.sendSystemMessage(
-                Component.translatable("random-perks-bingo.message.insomnia_spawned", target.name),
+                Component.translatable("random-perks-bingo.message.insomnia_spawned", target.name, spawned),
                 false,
             )
             target.sendSystemMessage(
-                Component.translatable("random-perks-bingo.message.insomnia_target", player.name),
+                Component.translatable("random-perks-bingo.message.insomnia_target", player.name, spawned),
                 true,
             )
         }

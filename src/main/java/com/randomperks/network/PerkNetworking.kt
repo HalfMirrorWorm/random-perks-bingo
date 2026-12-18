@@ -20,6 +20,7 @@ import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking
 import net.minecraft.world.item.ItemStack
 import net.minecraft.server.level.ServerPlayer
+import java.util.UUID
 
 /**
  * 服务端网络层: 注册 payload 与接收器。
@@ -35,6 +36,7 @@ object PerkNetworking {
         PayloadTypeRegistry.clientboundPlay().register(DownsideOpenS2C.ID, DownsideOpenS2C.CODEC)
         PayloadTypeRegistry.clientboundPlay().register(TransmuteOpenS2C.ID, TransmuteOpenS2C.CODEC)
         PayloadTypeRegistry.clientboundPlay().register(PerkListS2C.ID, PerkListS2C.CODEC)
+        PayloadTypeRegistry.clientboundPlay().register(PerkStatusS2C.ID, PerkStatusS2C.CODEC)
         PayloadTypeRegistry.clientboundPlay().register(PerkCatalogS2C.ID, PerkCatalogS2C.CODEC)
         PayloadTypeRegistry.clientboundPlay().register(PerkAbilitySyncS2C.ID, PerkAbilitySyncS2C.CODEC)
         PayloadTypeRegistry.clientboundPlay().register(GlowMarkS2C.ID, GlowMarkS2C.CODEC)
@@ -129,10 +131,10 @@ object PerkNetworking {
             }
         }
 
-        ServerPlayNetworking.registerGlobalReceiver(PerkListRequestC2S.ID) { _, context ->
+        ServerPlayNetworking.registerGlobalReceiver(PerkListRequestC2S.ID) { payload, context ->
             val player = context.player()
             context.server().execute {
-                PerkOfferService.handleListRequest(player)
+                if (payload.statusOnly) sendStatus(player) else PerkOfferService.handleListRequest(player)
             }
         }
 
@@ -183,7 +185,7 @@ object PerkNetworking {
             val player = context.player()
             val index = payload.index
             context.server().execute {
-                StealService.handlePick(player, index)
+                StealService.handlePick(player, index, payload.token)
             }
         }
 
@@ -191,7 +193,7 @@ object PerkNetworking {
             val player = context.player()
             context.server().execute {
                 when (payload.purpose) {
-                    "remote_transfer" -> SummonPerks.RemoteTransfer.handleItemPick(player, payload.slots)
+                    "remote_transfer" -> SummonPerks.RemoteTransfer.handleItemPick(player, payload.slots, payload.token)
                 }
             }
         }
@@ -287,7 +289,13 @@ object PerkNetworking {
             .onFailure { RandomPerksMod.logger.warn("[RandomPerks] failed to send transmute picker: {}", it.toString()) }
     }
 
-    /** 下发所有在线玩家的词条列表 */
+    /** 仅刷新打开列表的玩家本人。 */
+    fun sendStatus(player: ServerPlayer) {
+        if (!ServerPlayNetworking.canSend(player, PerkStatusS2C.ID)) return
+        runCatching { ServerPlayNetworking.send(player, com.randomperks.game.PerkStatus.snapshot(player)) }
+            .onFailure { RandomPerksMod.logger.warn("[RandomPerks] failed to send perk status", it) }
+    }
+
     fun sendPerkList(player: ServerPlayer, pendingCount: Int, players: List<PlayerPerkList>) {
         if (!ServerPlayNetworking.canSend(player, PerkListS2C.ID)) return
         runCatching { ServerPlayNetworking.send(player, PerkListS2C(pendingCount, players)) }
@@ -323,9 +331,9 @@ object PerkNetworking {
     }
 
     /** 下发偷窃目标信息与背包内容 */
-    fun sendStealOpen(player: ServerPlayer, targetName: String, items: List<ItemStack>) {
+    fun sendStealOpen(player: ServerPlayer, targetName: String, items: List<ItemStack>, token: UUID) {
         if (!ServerPlayNetworking.canSend(player, StealOpenS2C.ID)) return
-        runCatching { ServerPlayNetworking.send(player, StealOpenS2C(targetName, items)) }
+        runCatching { ServerPlayNetworking.send(player, StealOpenS2C(token, targetName, items)) }
             .onFailure { RandomPerksMod.logger.warn("[RandomPerks] failed to send steal open: {}", it.toString()) }
     }
 
@@ -335,9 +343,10 @@ object PerkNetworking {
         purpose: String,
         items: List<ItemStack>,
         count: Int,
+        token: UUID,
     ) {
         if (!ServerPlayNetworking.canSend(player, ItemSelectOpenS2C.ID)) return
-        runCatching { ServerPlayNetworking.send(player, ItemSelectOpenS2C(purpose, items, count)) }
+        runCatching { ServerPlayNetworking.send(player, ItemSelectOpenS2C(token, purpose, items, count)) }
             .onFailure { RandomPerksMod.logger.warn("[RandomPerks] failed to send item select open: {}", it.toString()) }
     }
 

@@ -46,7 +46,6 @@ class EquipmentPickScreen(
     private var gridLeft = 0
     private var gridTop = 0
     private var cells: List<Cell> = emptyList()
-    private var hovered = -1
 
     /** 按原版背包的视觉顺序摆: 装备 → 主背包 → 快捷栏 (快捷栏压在最下面一行, 和原版一致) */
     private fun buildCells(): List<Cell> {
@@ -61,7 +60,7 @@ class EquipmentPickScreen(
         repeat(COLS - EQUIP_SLOTS.size) { list.add(Cell(null, ItemStack.EMPTY)) }
 
         val hotbarSize = Inventory.getSelectionSize()
-        for (index in hotbarSize until inventory.containerSize) {
+        for (index in hotbarSize until Inventory.INVENTORY_SIZE) {
             list.add(Cell("inv:$index", inventory.getItem(index)))
         }
         for (index in 0 until hotbarSize) {
@@ -90,7 +89,6 @@ class EquipmentPickScreen(
             width / 2, gridTop - 17, ScreenStyle.TEXT_DIM,
         )
 
-        hovered = -1
         var hoveredStack: ItemStack? = null
         for ((index, cell) in cells.withIndex()) {
             val x = gridLeft + (index % COLS) * CELL
@@ -100,7 +98,6 @@ class EquipmentPickScreen(
             val filled = !cell.stack.isEmpty
             val isHovered = filled && mouseX in x until (x + CELL) && mouseY in y until (y + CELL)
             if (isHovered) {
-                hovered = index
                 hoveredStack = cell.stack
             }
 
@@ -119,8 +116,10 @@ class EquipmentPickScreen(
         val mouseX = event.x()
         val mouseY = event.y()
         val button = event.button()
-        if (button == 1 && hovered >= 0) {
-            val key = cells[hovered].key
+        cells = buildCells()
+        val index = slotAt(mouseX, mouseY, gridLeft, gridTop, COLS, CELL, cells.size)
+        if (button == 1 && index >= 0 && !cells[index].stack.isEmpty) {
+            val key = cells[index].key
             if (key != null) {
                 onPick(key)
                 onClose()

@@ -1,0 +1,163 @@
+package com.randomperks.game
+
+import com.randomperks.effect.PerkEffects
+import com.randomperks.network.LivePerk
+import com.randomperks.network.PerkStatusS2C
+import com.randomperks.perk.PerkArchetype
+import com.randomperks.perk.PerkDefinition
+import com.randomperks.perk.content.ArtisanPerks
+import com.randomperks.perk.content.DelverPerks
+import com.randomperks.roll.PerkExclusion
+import com.randomperks.roll.PerkRollBias
+import com.randomperks.state.PerkStateManager
+import com.randomperks.state.PlayerPerkState
+import net.minecraft.network.chat.Component
+import net.minecraft.server.level.ServerPlayer
+import kotlin.math.roundToInt
+
+/** 按需读取服务端的实际状态。倒计时按游戏 tick 向上取整，避免提前显示就绪。 */
+internal object PerkStatus {
+    fun clock(ticks: Long): String {
+        val seconds = (ticks.coerceAtLeast(0) + 19) / 20
+        return "${seconds / 60}:${(seconds % 60).toString().padStart(2, '0')}"
+    }
+
+    private fun text(key: String, vararg args: Any) =
+        Component.translatable("random-perks-bingo.status.$key", *args)
+
+    private fun hp(value: Float) = if (value == value.toInt().toFloat()) value.toInt().toString()
+        else String.format(java.util.Locale.ROOT, "%.1f", value)
+
+    private fun condition(active: Boolean, reason: String) = text(if (active) "active" else reason)
+
+    internal fun supplyTicks(id: String, state: PlayerPerkState, now: Long): Long? = when (id) {
+        "seeker_supply_line", "seeker_ender_supply", "seeker_ender_cache", "seeker_alchemist",
+        "artisan_enchanter", "harvest_cat_aura" -> (state.cooldowns[id] ?: now) - now
+        "hunter_homing_bow" -> (state.memory["homing_quiver_tick"]?.toLongOrNull() ?: now) + 2400 - now
+        "summon_big_dog" -> state.memory["big_dog_timer"]?.toLongOrNull()
+        "harvest_pig_morph" -> (30L - (state.memory["pig_carrot_seconds"]?.toLongOrNull() ?: 0)) * 20
+        "harvest_well_fed" -> (90L - (state.memory["well_fed_seconds"]?.toLongOrNull() ?: 0)) * 20
+        else -> null
+    }
+
+    fun snapshot(player: ServerPlayer): PerkStatusS2C {
+        val server = player.level().getServer()
+        val now = server.tickCount.toLong()
+        val state = PerkStateManager.getOrCreate(player.uuid)
+        val partner = ResonanceService.partner(player.uuid)?.let { server.playerList.getPlayer(it) }
+        val link = partner?.let {
+            text("linked", it.name, hp(player.health), hp(player.maxHealth))
+        }
+        val counts = state.ownedPerks.groupingBy { it.archetype }.eachCount()
+        val entries = state.ownedPerks.associate { perk ->
+            val available = perk.canActivate(state) && !(perk.id == SwapService.PERK_ID && SwapService.isCountingDown(player)) &&
+                !(perk.id == SoulOutService.PERK_ID && SoulOutService.isSoul(player))
+            val label = describe(player, state, perk, now, available, link, counts.getValue(perk.archetype) - 1)
+            val status = if (PerkDownsideSuppression.isSuppressed(state, perk.id)) {
+                text("cleansed").append(" · ").append(label)
+            } else label
+            perk.id to LivePerk(status, available, state.usesRemaining(perk))
+        }
+        return PerkStatusS2C(entries, link)
+    }
+
+    private fun describe(
+        player: ServerPlayer, state: PlayerPerkState, perk: PerkDefinition, now: Long,
+        available: Boolean, link: Component?, others: Int,
+    ): Component {
+        val id = perk.id
+        val memory = state.memory
+        fun timer(deadline: Long?) = if (deadline != null && deadline > now) text("duration", clock(deadline - now)) else text("ended")
+        fun cooldown(key: String): Component {
+            val left = (state.cooldowns[key] ?: 0L) - now
+            return if (left > 0) text("cooldown", clock(left)) else text("ready")
+        }
+        fun archetype(a: PerkArchetype?) = a?.let { Component.translatable("random-perks-bingo.archetype.${it.id}") }
+        if (id == "harvest_cat_aura" && !player.isInWater) return text("water")
+        supplyTicks(id, state, now)?.let { return text("next", clock(it)) }
+        return when (id) {
+            "swift_tailwind" -> text("tailwind", "+${PerkBoostQuery.tailwindPercent(others)}%", others)
+            "delver_vein_scent" -> text("vein", "${(PerkBoostQuery.veinChance(others) * 100).roundToInt()}%", others)
+            "delver_gluttonous_snake" -> {
+                val count = memory["gluttonous_snake_stacks"]?.toIntOrNull() ?: 0
+                val bonus = count - if (PerkDownsideSuppression.isSuppressed(state, id)) 0 else 20
+                text("mining", (if (bonus >= 0) "+" else "") + bonus + "%", count)
+            }
+            "artisan_trimmed_armor" -> {
+                val count = ArtisanPerks.TrimmedArmor.trimCount(player)
+                text("trims", count * ArtisanPerks.TrimmedArmor.HEALTH_PER_PIECE.toInt(), count)
+            }
+            "hunter_headhunter" -> text("health", memory["headhunter_bonus"]?.toDoubleOrNull()?.toInt() ?: 0)
+            "artisan_iron_skin", "hunter_bare_rage" -> condition(PerkEffects.hasNoArmor(player), "armor")
+            "hunter_satiation_strike" -> condition(!player.foodData.needsFood(), "hunger")
+            "swift_wind_stride" -> condition(player.isSprinting, "sprint")
+            "delver_cave_phantom" -> condition(DelverPerks.CavePhantom.isInCave(player), "cave")
+            "swift_double_jump" -> when {
+                memory["double_jump_used"] == "1" -> text("land")
+                player.isInWater || player.isFallFlying || player.vehicle != null -> text("inactive")
+                player.onGround() -> text("air")
+                else -> text("ready")
+            }
+            DashRules.PERK_ID -> when {
+                (state.cooldowns[id] ?: 0L) > now -> cooldown(id)
+                player.vehicle != null -> text("inactive")
+                else -> condition(!player.onGround(), "air")
+            }
+            "artisan_waypoint_clock" -> when {
+                (state.cooldowns["waypoint_clock_cooldown"] ?: 0L) > now -> cooldown("waypoint_clock_cooldown")
+                player.level().dimension() != net.minecraft.world.level.Level.OVERWORLD -> text("overworld")
+                else -> condition(player.mainHandItem.`is`(net.minecraft.world.item.Items.CLOCK), "clock")
+            }
+            "swift_auto_bridge" -> condition(player.mainHandItem.`is`(net.minecraft.world.item.Items.COBBLESTONE) &&
+                !player.isFallFlying && !player.isSwimming && player.vehicle == null && !player.isInLava &&
+                !player.isSpectator && !player.abilities.flying && player.deltaMovement.y <= 0.2, "inactive")
+            "harvest_slow_chewing" -> condition(player.isUsingItem &&
+                player.useItem.has(net.minecraft.core.component.DataComponents.FOOD), "eating")
+            "swift_speed", "swift_feather_fall", "swift_jump", "hunter_vitality", "artisan_toughness",
+            "artisan_long_arms", "artisan_big_backpack", "delver_night_vision", "delver_haste", "swift_deep_breath",
+            "seeker_village_hero", "swift_omnimovement", "delver_mining", "hunter_roly_poly" -> text("active")
+            DragonTamerService.PERK_ID -> text("mount",
+                clock((state.cooldowns["dragon_tamer_mount"] ?: 0L) - now), clock((state.cooldowns[id] ?: 0L) - now))
+            FungalInfectionService.PERK_ID -> {
+                val attack = cooldown(id)
+                if (PerkDownsideSuppression.isSuppressed(state, id)) attack
+                else text("infection", attack, clock((105L - (memory["fungal_self_seconds"]?.toLongOrNull() ?: 0)) * 20))
+            }
+            ResonanceService.PERK_ID -> link ?: text("unlinked")
+            SwapService.PERK_ID -> SwapService.ticksLeft(player.uuid)?.let { text("casting", clock(it.toLong())) }
+                ?: text(if (available) "ready" else "spent")
+            SoulOutService.PERK_ID -> if (SoulOutService.isSoul(player)) timer(memory["soul_out_end"]?.toLongOrNull())
+                else text(if (available) "ready" else "spent")
+            "mythic_creative_flash" -> timer(CreativeFlashService.deadline(player.uuid))
+            "seeker_lay_flat" -> timer(LayFlatService.deadline(player.uuid))
+            "mythic_doomsday" -> timer(memory["doomsday_remaining"]?.toLongOrNull()?.plus(now))
+            "artisan_revive_armor" -> text(if (memory["revive_armor_used"] == "1") "spent" else "ready")
+            "artisan_nya_axe" -> text(if (NyaAxeService.hasUsed(player)) "spent" else "granted")
+            "swift_life_bucket", "swift_escape_plan", "hunter_vampire", "hunter_predator",
+            "hunter_hedgehog", "hunter_first_aid_punch", "hunter_spider_weaving", "hunter_bounty_hunter",
+            "hunter_soul_harvest", "hunter_scavenger", "harvest_gleaning", "harvest_bountiful_meal",
+            "harvest_lucky_fishing", "harvest_field_mender", "harvest_timber", "harvest_beekeeper",
+            "summon_loyal_guard", "delver_lucky_digger", "delver_chain_mining", "harvest_tree_feller" -> text("wait")
+            "harvest_bounty", "harvest_gardener", "harvest_saplings", "harvest_lumberjack", "harvest_herder",
+            "artisan_supply", "artisan_toolkit", "artisan_builder", "artisan_fire_temper", "artisan_tempering",
+            "summon_rancher", "summon_boss_egg", "hunter_munitions", "artisan_turtle_master",
+            "artisan_treasure_chest", "delver_unforgettable", "seeker_village_compass" -> text("granted")
+            "trait_02" -> archetype(PerkRollBias.bias(state)) ?: text("choose")
+            "trait_03" -> text("charges", PerkRefreshCharges.charges(state))
+            "trait_04" -> PerkDownsideSuppression.suppressedFor(state)?.let {
+                Component.translatable("random-perks-bingo.perk.$it.name")
+            } ?: text("choose")
+            "trait_09" -> text(if (memory["counter_negative_perk"] == "1") "ready" else "spent")
+            "trait_12" -> archetype(PerkStreakBonus.archetype(state))?.let {
+                it.append(" · ").append(if (PerkStreakBonus.isPending(state) || PerkStreakBonus.isCurrent(state))
+                    text("ready") else Component.literal((memory["streak_progress"] ?: "0") + "/3"))
+            } ?: text("choose")
+            "trait_13" -> archetype(PerkExclusion.archetype(state)) ?: text("choose")
+            else -> text(when {
+                available -> "ready"
+                perk.isOneTime -> "spent"
+                else -> "owned"
+            })
+        }
+    }
+}

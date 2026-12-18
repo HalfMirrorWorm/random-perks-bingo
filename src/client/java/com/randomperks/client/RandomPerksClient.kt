@@ -77,7 +77,6 @@ object RandomPerksClient : ClientModInitializer {
                     220 -> {
                         client.gui.setScreen(
                             PerkListScreen(
-                                3,
                                 listOf(
                                     com.randomperks.network.PlayerPerkList(
                                         java.util.UUID.randomUUID(),

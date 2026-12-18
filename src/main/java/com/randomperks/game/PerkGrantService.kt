@@ -290,7 +290,7 @@ object PerkGrantService {
             "random-perks-bingo.message.gained_choice"
         }
         player.sendSystemMessage(
-            Component.translatable(key, pending),
+            Component.translatable(key, pending, Component.keybind("key.random-perks-bingo.open_choices")),
             true, // actionbar
         )
         player.level().playSound(

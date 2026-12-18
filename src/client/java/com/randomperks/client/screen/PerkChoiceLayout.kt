@@ -35,7 +35,7 @@ class PerkChoiceLayout(
     }
     val cardWidth = ((availableWidth - gap * (count - 1)) / count.coerceAtLeast(1)).coerceIn(1, preferredWidth)
     private val startX = (width - count * cardWidth - (count - 1) * gap) / 2
-    val textWidth = (cardWidth - if (cardWidth < 120) 12 else 20).coerceAtLeast(1)
+    val textWidth = (cardWidth - if (cardWidth < 120) 10 else 20).coerceAtLeast(1)
 
     val refreshWidth = minOf(120, availableWidth)
     val refreshHeight = 20
@@ -43,7 +43,9 @@ class PerkChoiceLayout(
     private val footerSpace = BOTTOM_PADDING + if (hasRefresh) refreshHeight + 8 else 0
     private val maxHeight = (height - HEADER_SPACE - footerSpace).coerceAtLeast(1)
 
-    private fun descriptionTop(battery: Boolean) = if (battery) 135 else 128
+    private val compact = height < 270 || cardWidth < 120
+    private fun descriptionTop(battery: Boolean) =
+        if (compact) (if (battery) 86 else 76) else (if (battery) 135 else 128)
 
     private val wrapped = cards.map { card ->
         splitter.splitLines(card.description, textWidth, Style.EMPTY).map { it.string }
@@ -57,9 +59,14 @@ class PerkChoiceLayout(
     val refreshY = cardY + cardHeight + 8
 
     // 高度不足时先收紧图标区，图标本身始终按原尺寸绘制。
-    val headerShift = (requiredHeight - cardHeight).coerceIn(0, MAX_HEADER_SHIFT)
-    val iconTop = 24 - headerShift * 12 / MAX_HEADER_SHIFT
-    val iconSize = 64 - headerShift - iconTop
+    val headerShift = if (compact) 0 else (requiredHeight - cardHeight).coerceIn(0, MAX_HEADER_SHIFT)
+    val iconTop = if (compact) 12 else 24 - headerShift * 12 / MAX_HEADER_SHIFT
+    val iconSize = if (compact) 18 else 64 - headerShift - iconTop
+    val nameY = cardY + if (compact) 34 else 74 - headerShift
+    val rarityY = nameY + if (compact) 12 else 16
+    val archetypeY = rarityY + if (compact) 11 else 12
+    val dividerY = archetypeY + if (compact) 12 else 16
+    val batteryY = dividerY + if (compact) 4 else 5
     fun descriptionY(battery: Boolean) = cardY + descriptionTop(battery) - headerShift
 
     val names = cards.map { card ->

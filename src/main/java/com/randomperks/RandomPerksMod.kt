@@ -127,6 +127,13 @@ object RandomPerksMod : ModInitializer {
         // 世界事件 (击杀 / 破坏方块) → 词条
         PerkWorldEventService.register()
 
+        net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents.LEAVE.register { player ->
+            val uuid = player.uuid
+            com.randomperks.state.PerkStateManager.all().forEach { state ->
+                if (state.uuid == uuid || state.selection?.target == uuid) state.selection = null
+            }
+        }
+
         // 玩家加入时同步词条能力状态 (断线重连后恢复)
         net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents.JOIN.register { handler, _, _ ->
             val player = handler.player

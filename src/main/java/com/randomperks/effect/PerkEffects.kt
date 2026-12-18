@@ -18,11 +18,16 @@ import net.minecraft.server.level.ServerPlayer
 import net.minecraft.server.level.ServerLevel
 import net.minecraft.resources.Identifier
 import net.minecraft.core.BlockPos
+import net.minecraft.network.chat.Component
 
 /**
  * 词条效果的工具函数 (属性 / 状态效果 / 物品)。
  */
 object PerkEffects {
+    fun summonFailed(player: ServerPlayer) {
+        player.sendSystemMessage(Component.translatable("random-perks-bingo.message.summon_failed"), false)
+    }
+
 
     /** 应用/更新一个属性修饰符 (同 id 的旧修饰符会被替换) */
     fun setAttribute(

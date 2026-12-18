@@ -140,7 +140,7 @@ object SwiftPerks {
 
         private fun apply(ctx: PerkContext) {
             val allies = (ctx.countArchetype(PerkArchetype.SWIFT) - 1).coerceAtLeast(0)
-            val bonus = 0.18 + 0.03 * allies
+            val bonus = PerkBoostQuery.tailwindPercent(allies) / 100.0
             PerkEffects.setAttribute(ctx.player, Attributes.MOVEMENT_SPEED, MOD_TAILWIND, bonus, AttributeModifier.Operation.ADD_MULTIPLIED_BASE)
         }
 

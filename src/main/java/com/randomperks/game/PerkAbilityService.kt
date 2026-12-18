@@ -8,6 +8,7 @@ import net.minecraft.server.level.ServerLevel
 import net.minecraft.sounds.SoundSource
 import net.minecraft.sounds.SoundEvents
 import net.minecraft.world.phys.Vec3
+import com.randomperks.recap.RecapService
 
 /**
  * 需要客户端按键配合的主动能力 (通过自定义 C2S 包触发)。
@@ -38,6 +39,7 @@ object PerkAbilityService {
         if (state.memory[DOUBLE_JUMP_USED_KEY] == "1") return  // 每段离地只允许一次
 
         state.memory[DOUBLE_JUMP_USED_KEY] = "1"
+        RecapService.recordTrigger(player, DOUBLE_JUMP_PERK_ID)
 
         // 真正的"再跳一次": 把垂直速度**置为**一次与自身跳跃能力相同的冲量 (置位而非叠加) ——
         // 任何时机按下都得到一致的标准跳跃高度 (与当前下落速度无关), 水平速度保持不变;
@@ -83,6 +85,7 @@ object PerkAbilityService {
         val readyAt = state.cooldowns[DashRules.PERK_ID] ?: 0L
         val velocity = DashRules.velocityIfReady(player, now, readyAt) ?: return
         state.cooldowns[DashRules.PERK_ID] = now + DashRules.COOLDOWN_TICKS
+        RecapService.recordTrigger(player, DashRules.PERK_ID)
         player.deltaMovement = velocity
         player.syncVelocity = true
 

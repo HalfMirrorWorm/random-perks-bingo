@@ -5,6 +5,7 @@ import net.minecraft.world.item.Item
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
 import net.minecraft.server.level.ServerPlayer
+import com.randomperks.recap.RecapService
 
 /**
  * "苔藓侵蚀" ——
@@ -64,6 +65,7 @@ object FungalInfectionService {
 
         if (infect(victim)) {
             state.cooldowns[PERK_ID] = now + COOLDOWN_TICKS
+            RecapService.recordTrigger(attacker, PERK_ID)
         }
     }
 

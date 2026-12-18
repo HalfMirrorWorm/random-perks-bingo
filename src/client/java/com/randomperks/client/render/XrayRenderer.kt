@@ -109,6 +109,11 @@ object XrayRenderer {
         return null
     }
 
+    fun clear() {
+        outlineSegments = emptyMap()
+        tickCounter = 0
+    }
+
     fun register() {
         ClientTickEvents.END_CLIENT_TICK.register { client -> tick(client) }
         LevelRenderEvents.COLLECT_SUBMITS.register { context -> render(context) }

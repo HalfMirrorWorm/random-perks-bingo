@@ -11,6 +11,7 @@ import net.minecraft.sounds.SoundSource
 import net.minecraft.sounds.SoundEvents
 import net.minecraft.world.InteractionResult
 import net.minecraft.world.InteractionHand
+import com.randomperks.recap.RecapService
 
 /**
  * "烈焰喷射"词条: 手持火焰弹右键 → 像恶魂一样发射火球。
@@ -53,12 +54,16 @@ object FireballService {
         val fireball = LargeFireball(world, player, direction.scale(1.0), 1)
         fireball.setPos(player.x + direction.x, player.eyeY - 0.2, player.z + direction.z)
         fireball.addTag(FIREBALL_TAG)
-        world.addFreshEntity(fireball)
+        if (!world.addFreshEntity(fireball)) {
+            com.randomperks.effect.PerkEffects.summonFailed(player)
+            return true
+        }
 
         // 消耗一枚火焰弹 (创造模式不消耗)
         if (!player.isCreative) {
             player.mainHandItem.shrink(1)
         }
+        RecapService.recordTrigger(player, PERK_ID)
 
         player.level().playSound(
             null, player.x, player.y, player.z,

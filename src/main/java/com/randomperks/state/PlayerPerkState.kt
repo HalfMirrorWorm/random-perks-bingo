@@ -2,6 +2,7 @@ package com.randomperks.state
 
 import com.randomperks.perk.PerkDefinition
 import java.util.UUID
+import com.randomperks.recap.RecapService
 
 /** memory 中保存服务器绝对 tick 的键。剩余时长和次数不参与换算。 */
 private val ABSOLUTE_TICK_MEMORY_KEYS = setOf(
@@ -77,7 +78,8 @@ class PlayerPerkState(val uuid: UUID) {
     fun isUsed(perkId: String): Boolean = perkId in usedPerks
 
     fun markUsed(perkId: String) {
-        usedPerks.add(perkId)
+        if (selection?.perk == perkId) selection = null
+        if (usedPerks.add(perkId)) RecapService.recordUse(uuid, perkId)
     }
 
     /** 该贮藏词条还剩几次可用 */
@@ -93,9 +95,11 @@ class PlayerPerkState(val uuid: UUID) {
             markUsed(perk.id)
             return
         }
+        if (usesRemaining(perk) <= 0) return
         val used = (useCounts[perk.id] ?: 0) + 1
         useCounts[perk.id] = used
-        if (used >= perk.maxUses) markUsed(perk.id)
+        if (used >= perk.maxUses) usedPerks.add(perk.id)
+        RecapService.recordUse(uuid, perk.id)
     }
 
     /** 主动技能/触发效果的冷却到期时间 (游戏 tick 时间) */
@@ -103,6 +107,9 @@ class PlayerPerkState(val uuid: UUID) {
 
     /** 词条自定义数据 (如"猎杀印记"记录的目标 UUID、偷窃目标等) */
     val memory: MutableMap<String, String> = mutableMapOf()
+
+    // 物品面板仅在本次连接有效，不写存档或回溯检查点。
+    internal var selection: InventorySelection? = null
 
     /** 读档和回溯在装回原始数据后各调用一次，保留记录当时的剩余冷却和已过时间。 */
     internal fun rebaseTimers(savedAtTick: Long, currentTick: Int) {
@@ -187,6 +194,7 @@ class PlayerPerkState(val uuid: UUID) {
     }
 
     fun reset() {
+        selection = null
         pendingOffers.clear()
         pendingOfferKinds.clear()
         pendingOrder.clear()

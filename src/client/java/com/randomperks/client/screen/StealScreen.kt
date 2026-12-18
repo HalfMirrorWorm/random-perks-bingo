@@ -13,6 +13,7 @@ import net.minecraft.network.chat.Component
 class StealScreen(
     private val targetName: String,
     private val items: List<ItemStack>,
+    private val token: java.util.UUID,
 ) : Screen(Component.translatable("random-perks-bingo.screen.steal", targetName)) {
 
     private companion object {
@@ -59,7 +60,7 @@ class StealScreen(
             val y = gridTop + row * CELL
             val stack = items[index]
 
-            val isHovered = mouseX in x..(x + CELL - 2) && mouseY in y..(y + CELL - 2)
+            val isHovered = mouseX in x until (x + CELL - 2) && mouseY in y until (y + CELL - 2)
             val isEmpty = stack.isEmpty
             if (isHovered && !isEmpty) hovered = index
 
@@ -92,8 +93,9 @@ class StealScreen(
         val mouseX = event.x()
         val mouseY = event.y()
         val button = event.button()
-        if (button == 1 && hovered >= 0) {
-            ClientPerkNetworking.pickSteal(hovered)
+        val index = slotAt(mouseX, mouseY, gridLeft, gridTop, COLS, CELL, items.size, 2)
+        if (button == 1 && index >= 0 && !items[index].isEmpty) {
+            ClientPerkNetworking.pickSteal(index, token)
             onClose()
             return true
         }

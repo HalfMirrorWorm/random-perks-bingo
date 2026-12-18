@@ -28,7 +28,7 @@ class LastGameRecapScreen(
         const val CONTENT_BOTTOM_MARGIN = 26
         const val TAB_WIDTH = 108
         const val TAB_GAP = 4
-        val TAB_KEYS = listOf("picks", "rank", "timeline")
+        val TAB_KEYS = listOf("picks", "rank", "timeline", "activity")
     }
 
     private data class Row(val text: String, val color: Int, val bold: Boolean = false)
@@ -43,17 +43,18 @@ class LastGameRecapScreen(
         rows = buildRows()
         scroll = 0
 
-        val total = TAB_KEYS.size * TAB_WIDTH + (TAB_KEYS.size - 1) * TAB_GAP
+        val tabWidth = minOf(TAB_WIDTH, (width - 16 - (TAB_KEYS.size - 1) * TAB_GAP) / TAB_KEYS.size)
+        val total = TAB_KEYS.size * tabWidth + (TAB_KEYS.size - 1) * TAB_GAP
         var x = (width - total) / 2
         TAB_KEYS.forEachIndexed { index, key ->
             val button = Button.builder(Component.translatable("random-perks-bingo.recap.tab.$key")) {
                 setTab(index)
             }
-                .bounds(x, 32, TAB_WIDTH, 20)
+                .bounds(x, 32, tabWidth, 20)
                 .build()
             button.active = index != tab
             addRenderableWidget(button)
-            x += TAB_WIDTH + TAB_GAP
+            x += tabWidth + TAB_GAP
         }
     }
 
@@ -87,7 +88,10 @@ class LastGameRecapScreen(
             if (y + ROW_HEIGHT > bottom) break
             val row = rows[index]
             if (row.text.isNotEmpty()) {
-                val text = font.plainSubstrByWidth(row.text, width - 48)
+                val text = font.fitLabel(row.text, width - 48)
+                if (text != row.text && mouseY in y until y + ROW_HEIGHT) {
+                    context.setTooltipForNextFrame(font, font.split(Component.literal(row.text), width / 2), mouseX, mouseY)
+                }
                 context.text(font, text, 24, y, row.color, row.bold)
             }
             y += ROW_HEIGHT
@@ -119,7 +123,33 @@ class LastGameRecapScreen(
     private fun buildRows(): List<Row> = when (tab) {
         0 -> pickRows()
         1 -> rankRows()
-        else -> timelineRows()
+        2 -> timelineRows()
+        else -> activityRows()
+    }
+
+    private fun activityRows(): List<Row> = buildList {
+        if (data.activity.isEmpty()) {
+            add(Row(Component.translatable("random-perks-bingo.recap.no_activity").string, ScreenStyle.TEXT_DIM))
+            return@buildList
+        }
+        for (group in data.activity.groupBy { it.playerUuid }.values.sortedBy { it.first().playerName.lowercase(Locale.ROOT) }) {
+            val first = group.first()
+            val team = teamsById[first.teamId]
+            add(Row(Component.translatable("random-perks-bingo.recap.player_header",
+                first.playerName, team?.name ?: first.teamId).string, team?.color ?: ScreenStyle.TEXT_NAME, true))
+            for (entry in group.sortedByDescending { it.uses + it.triggers }) {
+                val name = Component.translatable("random-perks-bingo.perk.${entry.perkId}.name")
+                val key = when {
+                    entry.uses == 0 -> "triggers"
+                    entry.triggers == 0 -> "uses"
+                    else -> "both"
+                }
+                val count = if (entry.uses > 0) entry.uses else entry.triggers
+                val text = Component.translatable("random-perks-bingo.recap.$key", name, count, entry.triggers).string
+                add(Row("  $text", ScreenStyle.TEXT_DESC))
+            }
+            add(Row("", 0))
+        }
     }
 
     private fun pickRows(): List<Row> {

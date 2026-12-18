@@ -228,12 +228,12 @@ class TransmutePickC2S(val perkId: String) : CustomPacketPayload {
 }
 
 /** C2S: 玩家请求查看已获得的词条列表 */
-class PerkListRequestC2S : CustomPacketPayload {
+class PerkListRequestC2S(val statusOnly: Boolean = false) : CustomPacketPayload {
     companion object {
         val ID = CustomPacketPayload.Type<PerkListRequestC2S>(Identifier.fromNamespaceAndPath("random-perks-bingo", "perk_list_request"))
         val CODEC: StreamCodec<RegistryFriendlyByteBuf, PerkListRequestC2S> = StreamCodec.ofMember(
-            { _, _ -> },
-            { _ -> PerkListRequestC2S() },
+            { packet, buf -> buf.writeBoolean(packet.statusOnly) },
+            { buf -> PerkListRequestC2S(buf.readBoolean()) },
         )
     }
 
@@ -411,6 +411,7 @@ class StealRequestC2S : CustomPacketPayload {
 
 /** S2C: 下发偷窃目标的信息与背包内容 (36 格) */
 class StealOpenS2C(
+    val token: UUID,
     val targetName: String,
     val items: List<ItemStack>,
 ) : CustomPacketPayload {
@@ -418,6 +419,7 @@ class StealOpenS2C(
         val ID = CustomPacketPayload.Type<StealOpenS2C>(Identifier.fromNamespaceAndPath("random-perks-bingo", "steal_open"))
         val CODEC: StreamCodec<RegistryFriendlyByteBuf, StealOpenS2C> = StreamCodec.ofMember(
             { value, buf ->
+                buf.writeUUID(value.token)
                 buf.writeUtf(value.targetName)
                 buf.writeVarInt(value.items.size)
                 for (item in value.items) {
@@ -426,13 +428,14 @@ class StealOpenS2C(
                 }
             },
             { buf ->
+                val token = buf.readUUID()
                 val name = buf.readUtf()
                 val size = buf.readVarInt()
                 val items = ArrayList<ItemStack>(size)
                 repeat(size) {
                     items.add(if (buf.readBoolean()) ItemStack.STREAM_CODEC.decode(buf) else ItemStack.EMPTY)
                 }
-                StealOpenS2C(name, items)
+                StealOpenS2C(token, name, items)
             },
         )
     }
@@ -441,12 +444,15 @@ class StealOpenS2C(
 }
 
 /** C2S: 偷取目标背包中第 index 格的物品 */
-class StealPickC2S(val index: Int) : CustomPacketPayload {
+class StealPickC2S(val index: Int, val token: UUID) : CustomPacketPayload {
     companion object {
         val ID = CustomPacketPayload.Type<StealPickC2S>(Identifier.fromNamespaceAndPath("random-perks-bingo", "steal_pick"))
         val CODEC: StreamCodec<RegistryFriendlyByteBuf, StealPickC2S> = StreamCodec.ofMember(
-            { value, buf -> buf.writeVarInt(value.index) },
-            { buf -> StealPickC2S(buf.readVarInt()) },
+            { value, buf ->
+                buf.writeVarInt(value.index)
+                buf.writeUUID(value.token)
+            },
+            { buf -> StealPickC2S(buf.readVarInt(), buf.readUUID()) },
         )
     }
 
@@ -455,6 +461,7 @@ class StealPickC2S(val index: Int) : CustomPacketPayload {
 
 /** S2C: 让客户端从自己的背包里挑选若干格物品 (远程传输等) */
 class ItemSelectOpenS2C(
+    val token: UUID,
     val purpose: String,
     val items: List<ItemStack>,
     val count: Int,
@@ -463,6 +470,7 @@ class ItemSelectOpenS2C(
         val ID = CustomPacketPayload.Type<ItemSelectOpenS2C>(Identifier.fromNamespaceAndPath("random-perks-bingo", "item_select_open"))
         val CODEC: StreamCodec<RegistryFriendlyByteBuf, ItemSelectOpenS2C> = StreamCodec.ofMember(
             { value, buf ->
+                buf.writeUUID(value.token)
                 buf.writeUtf(value.purpose)
                 buf.writeVarInt(value.count)
                 buf.writeVarInt(value.items.size)
@@ -472,6 +480,7 @@ class ItemSelectOpenS2C(
                 }
             },
             { buf ->
+                val token = buf.readUUID()
                 val purpose = buf.readUtf()
                 val count = buf.readVarInt()
                 val size = buf.readVarInt().coerceIn(0, 64)
@@ -479,7 +488,7 @@ class ItemSelectOpenS2C(
                 repeat(size) {
                     items.add(if (buf.readBoolean()) ItemStack.STREAM_CODEC.decode(buf) else ItemStack.EMPTY)
                 }
-                ItemSelectOpenS2C(purpose, items, count)
+                ItemSelectOpenS2C(token, purpose, items, count)
             },
         )
     }
@@ -489,6 +498,7 @@ class ItemSelectOpenS2C(
 
 /** C2S: 客户端提交选中的物品格 (purpose 区分词条) */
 class ItemSelectC2S(
+    val token: UUID,
     val purpose: String,
     val slots: List<Int>,
 ) : CustomPacketPayload {
@@ -496,16 +506,18 @@ class ItemSelectC2S(
         val ID = CustomPacketPayload.Type<ItemSelectC2S>(Identifier.fromNamespaceAndPath("random-perks-bingo", "item_select"))
         val CODEC: StreamCodec<RegistryFriendlyByteBuf, ItemSelectC2S> = StreamCodec.ofMember(
             { value, buf ->
+                buf.writeUUID(value.token)
                 buf.writeUtf(value.purpose)
                 buf.writeVarInt(value.slots.size)
                 for (slot in value.slots) buf.writeVarInt(slot)
             },
             { buf ->
+                val token = buf.readUUID()
                 val purpose = buf.readUtf()
                 val size = buf.readVarInt().coerceIn(0, 64)
                 val slots = ArrayList<Int>(size)
                 repeat(size) { slots.add(buf.readVarInt()) }
-                ItemSelectC2S(purpose, slots)
+                ItemSelectC2S(token, purpose, slots)
             },
         )
     }

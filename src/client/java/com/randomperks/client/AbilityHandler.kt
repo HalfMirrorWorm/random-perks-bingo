@@ -45,9 +45,31 @@ object AbilityHandler {
     /** 已连续离地的 tick 数 (用于排除"起跳那一下"同 tick 就触发二段跳) */
     private var airTicks = 0
 
+    // 本地玩家同一时刻只驾驶一只坐骑。
+    private var mountId = -1
+    private var vertical = 0.0
+
+    fun previousVertical(id: Int) = if (mountId == id) vertical else 0.0
+    fun rememberVertical(id: Int, value: Double) {
+        mountId = id
+        vertical = value
+    }
+
+    fun reset() {
+        rememberVertical(-1, 0.0)
+        jumpHeldLastTick = false
+        doubleJumpUsedThisAirTime = false
+        sneakHeldLastTick = false
+        dashReadyAt = 0L
+        glideSuppressedUntilRelease = false
+        airTicks = 0
+        DoubleJumpGlideGate.suppress = false
+    }
+
     fun register() {
         ClientTickEvents.END_CLIENT_TICK.register { client ->
             val player = client.player
+            if (player?.vehicle == null) rememberVertical(-1, 0.0)
             if (player == null || client.gui.screen() != null) {
                 if (player == null) dashReadyAt = 0L
                 jumpHeldLastTick = false

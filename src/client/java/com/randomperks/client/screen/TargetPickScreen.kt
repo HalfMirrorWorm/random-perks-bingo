@@ -38,7 +38,6 @@ class TargetPickScreen(
 
     private var listLeft = 0
     private var listTop = 0
-    private var hovered = -1
     private var scroll = 0
 
     /** 一次可见的行数 (候选比屏幕还多时可以滚轮翻) */
@@ -59,14 +58,12 @@ class TargetPickScreen(
             width / 2, listTop - 17, ScreenStyle.TEXT_DIM,
         )
 
-        hovered = -1
         for (row in 0 until visibleRows) {
             val index = scroll + row
             if (index >= targets.size) break
             val y = listTop + row * ROW_H
 
-            val isHovered = mouseX in listLeft..(listLeft + ROW_WIDTH) && mouseY in y..(y + ROW_H - 2)
-            if (isHovered) hovered = index
+            val isHovered = mouseX in listLeft until (listLeft + ROW_WIDTH) && mouseY in y until (y + ROW_H - 2)
 
             context.fill(
                 listLeft, y, listLeft + ROW_WIDTH, y + ROW_H - 2,
@@ -88,8 +85,11 @@ class TargetPickScreen(
         val mouseX = event.x()
         val mouseY = event.y()
         val button = event.button()
-        if (button == 1 && hovered >= 0) {
-            onPick(targets[hovered].uuid)
+        val row = if (mouseX >= listLeft && mouseX < listLeft + ROW_WIDTH) {
+            slotAt(0.0, mouseY, 0, listTop, 1, ROW_H, visibleRows, 2)
+        } else -1
+        if (button == 1 && row >= 0) {
+            onPick(targets[scroll + row].uuid)
             if (closeOnPick) onClose()
             return true
         }

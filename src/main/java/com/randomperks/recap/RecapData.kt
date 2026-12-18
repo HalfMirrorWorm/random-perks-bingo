@@ -17,9 +17,10 @@ data class RecapData(
     val teams: List<RecapTeam> = emptyList(),
     val picks: List<RecapPick> = emptyList(),
     val captures: List<RecapCapture> = emptyList(),
+    val activity: List<RecapActivity> = emptyList(),
 ) {
     /** 没有任何数据 (还没打完过一局) */
-    val isEmpty: Boolean get() = picks.isEmpty() && captures.isEmpty()
+    val isEmpty: Boolean get() = picks.isEmpty() && captures.isEmpty() && activity.isEmpty()
 }
 
 @Serializable
@@ -48,4 +49,15 @@ data class RecapCapture(
     val playerUuid: String,
     val playerName: String,
     val objective: String,
+)
+
+/** 按玩家和词条聚合，避免高频触发使回顾无限增长。旧回顾没有本字段。 */
+@Serializable
+data class RecapActivity(
+    val playerUuid: String,
+    val playerName: String,
+    val teamId: String,
+    val perkId: String,
+    val uses: Int = 0,
+    val triggers: Int = 0,
 )

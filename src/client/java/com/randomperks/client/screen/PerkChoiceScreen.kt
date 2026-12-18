@@ -29,7 +29,7 @@ class PerkChoiceScreen(
             val key = "random-perks-bingo.perk.${option.id}"
             PerkChoiceLayout.Card(
                 Component.translatable("$key.name").string,
-                Component.translatable("$key.desc").string,
+                perkDescription(option.id).string,
                 option.storable && ScreenStyle.rarity(option.rarityOrdinal) != PerkRarity.MYTHIC,
             )
         }
@@ -51,7 +51,7 @@ class PerkChoiceScreen(
         context.centeredText(font, title, width / 2, layout.cardY - 30, ScreenStyle.TEXT_NAME)
         context.centeredText(
             font,
-            Component.translatable("random-perks-bingo.screen.choose_perk.hint"),
+            font.fitLabel(Component.translatable("random-perks-bingo.screen.choose_perk.hint", listKey()).string, width - 8),
             width / 2, layout.cardY - 18, ScreenStyle.TEXT_DIM,
         )
 
@@ -121,17 +121,16 @@ class PerkChoiceScreen(
         context.item(option.icon, centerX - 8, iconY + layout.iconSize / 2 - 8)
 
         // 名称
-        val headerY = y - layout.headerShift
-        context.centeredText(font, layout.names[index], centerX, headerY + 74, ScreenStyle.TEXT_NAME)
+        context.centeredText(font, layout.names[index], centerX, layout.nameY, ScreenStyle.TEXT_NAME)
 
         // 品质 · 流派 (+ 贮藏标记)
         val rarityLabel = Component.translatable("random-perks-bingo.rarity.${rarity.name.lowercase()}")
         val archetypeLabel = Component.translatable("random-perks-bingo.archetype.${archetype.id}")
-        context.centeredText(font, rarityLabel, centerX, headerY + 90, displayColor)
-        context.centeredText(font, archetypeLabel, centerX, headerY + 102, ScreenStyle.TEXT_DIM)
+        context.centeredText(font, rarityLabel, centerX, layout.rarityY, displayColor)
+        context.centeredText(font, archetypeLabel, centerX, layout.archetypeY, ScreenStyle.TEXT_DIM)
 
         // 分隔线
-        context.fill(x + 12, headerY + 118, x + cardWidth - 12, headerY + 119, ScreenStyle.DIVIDER)
+        context.fill(x + 12, layout.dividerY, x + cardWidth - 12, layout.dividerY + 1, ScreenStyle.DIVIDER)
 
         // 贮藏电池: 候选阶段画满格, 每格代表一次使用机会 (神话词条不允许贮藏)
         val showStorable = layout.cards[index].battery
@@ -140,7 +139,7 @@ class PerkChoiceScreen(
             PerkBatteryRenderer.draw(
                 context,
                 centerX - batteryWidth / 2,
-                headerY + 123,
+                layout.batteryY,
                 option.maxUses,
                 option.remainingUses,
             )

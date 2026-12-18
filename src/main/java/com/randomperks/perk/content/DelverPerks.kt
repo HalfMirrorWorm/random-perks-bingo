@@ -34,6 +34,7 @@ import net.minecraft.core.BlockPos
 import net.minecraft.world.level.LightLayer
 import net.minecraft.world.level.Level
 import kotlin.math.abs
+import com.randomperks.recap.RecapService
 
 /**
  * 深掘 DELVER —— 挖矿 / 地下探索。
@@ -87,6 +88,7 @@ object DelverPerks {
             if (!ctx.state.hasPerk(id)) return
 
             ctx.state.memory[KEY_STACKS] = (stacks(ctx) + 1).toString()
+            RecapService.recordTrigger(ctx.player, id)
             refresh(ctx)
         }
 
@@ -137,7 +139,7 @@ object DelverPerks {
         }
 
         /** 是否在矿洞里: 主世界 + 脚下的天空光为 0 */
-        private fun isInCave(player: ServerPlayer): Boolean {
+        internal fun isInCave(player: ServerPlayer): Boolean {
             val world = player.level()
             if (world.dimension() != Level.OVERWORLD) return false
             return world.getBrightness(LightLayer.SKY, player.blockPosition()) == 0

@@ -48,8 +48,9 @@ object PigMorphService {
         }
 
         // 玩家离开: 清掉他的 UUID (客户端也收到 false)
-        ServerPlayConnectionEvents.DISCONNECT.register { handler, server ->
-            val uuid = handler.player.uuid
+        ServerPlayerEvents.LEAVE.register { player ->
+            val uuid = player.uuid
+            val server = player.level().getServer()
             if (MorphState.isMorphed(uuid)) {
                 MorphState.setMorphed(uuid, false)
                 broadcast(server, MorphS2C(uuid, false))

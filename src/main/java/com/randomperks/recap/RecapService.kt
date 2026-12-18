@@ -62,6 +62,16 @@ object RecapService {
         recorder?.recordPick(player.uuid.toString(), player.name.string, player.team?.name.orEmpty(), perkId)
     }
 
+    fun recordUse(uuid: UUID, perkId: String) {
+        val current = recorder ?: return
+        val player = ServerHolder.server?.playerList?.getPlayer(uuid) ?: return
+        current.recordActivity(uuid.toString(), player.name.string, player.team?.name.orEmpty(), perkId, false)
+    }
+
+    fun recordTrigger(player: ServerPlayer, perkId: String) {
+        recorder?.recordActivity(player.uuid.toString(), player.name.string, player.team?.name.orEmpty(), perkId, true)
+    }
+
     fun openFor(player: ServerPlayer) {
         val payload = lastRecap() ?: RecapData()
         PerkNetworking.sendRecap(player, Json.encodeToString(RecapData.serializer(), payload))

@@ -51,6 +51,7 @@ public class FallBucketMixin {
         // 音效 + 水桶版"图腾演出"
         player.level().playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.TOTEM_USE, SoundSource.PLAYERS, 1.0f, 1.0f);
         PerkNetworking.INSTANCE.sendWaterBucketTotem(player);
+        com.randomperks.recap.RecapService.INSTANCE.recordTrigger(player, "swift_life_bucket");
 
         cir.setReturnValue(true);  // 已救命: 不走原版图腾/死亡流程
     }

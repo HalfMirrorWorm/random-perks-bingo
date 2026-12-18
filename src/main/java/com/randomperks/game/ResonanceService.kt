@@ -1,5 +1,6 @@
 package com.randomperks.game
 
+import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents
 import com.randomperks.effect.PerkEffects
 import com.randomperks.server.ServerHolder
 import com.randomperks.state.PerkStateManager
@@ -13,6 +14,7 @@ import net.minecraft.server.level.ServerLevel
 import net.minecraft.server.level.ServerPlayer
 import net.minecraft.world.entity.ai.attributes.Attributes
 import java.util.UUID
+import com.randomperks.recap.RecapService
 
 /**
  * "共鸣" (紫 · 唤法) 的共享血池。
@@ -20,7 +22,7 @@ import java.util.UUID
  * 两名玩家的最大生命相加作为共享上限, 当前生命始终取同一个值:
  *  - 任意一方受伤/回血, 另一边同步变化;
  *  - 一方死亡 → 共鸣断裂, 另一方也死亡 (同生共死);
- *  - 解除后各自恢复原本的生命上限, 当前生命夹回自己的上限。
+ *  - 解除后各自恢复原本的生命上限, 当前生命按共享血池的剩余比例分配。
  *
  * 用**永久**属性修饰符 (随玩家 NBT 保存) 抬高双方上限; 服务器重启导致链接丢失时,
  * 玩家加入时由 [cleanupOrphan] 摘掉残留修饰符, 不会留下超大的生命上限。
@@ -45,6 +47,10 @@ object ResonanceService {
     private fun linkOf(uuid: UUID): Link? =
         links.firstOrNull { it.initiator == uuid || it.partner == uuid }
 
+    fun partner(uuid: UUID): UUID? = linkOf(uuid)?.let {
+        if (it.initiator == uuid) it.partner else it.initiator
+    }
+
     fun register() {
         ServerTickEvents.END_SERVER_TICK.register { server -> tick(server) }
 
@@ -54,8 +60,9 @@ object ResonanceService {
         }
 
         // 离线就解除 (避免在线一方一直挂着被抬高的生命上限)
-        ServerPlayConnectionEvents.DISCONNECT.register { handler, _ ->
-            unlinkPlayer(handler.player.uuid, true)
+        // 两端可能同时断开。LEAVE 在移除玩家、写入存档前由服务端线程串行处理。
+        ServerPlayerEvents.LEAVE.register { player ->
+            linkOf(player.uuid)?.let { unlink(it, true, player) }
         }
 
         // 服务器崩溃/重启后链接已丢失, 摘掉玩家 NBT 里残留的修饰符
@@ -96,6 +103,7 @@ object ResonanceService {
         val sharedHealth = (initiator.health.toDouble() + target.health.toDouble()).coerceIn(0.0, sharedMax)
         val link = Link(initiator.uuid, target.uuid, sharedHealth, sharedMax)
         links.add(link)
+        RecapService.recordTrigger(initiator, PERK_ID)
 
         initiator.setHealth(sharedHealth.toFloat())
         target.setHealth(sharedHealth.toFloat())
@@ -198,28 +206,39 @@ object ResonanceService {
         player.kill(level)
     }
 
-    private fun unlink(link: Link, notify: Boolean) {
+    /** 解除后双方各保留相同的生命百分比，避免共享血量在重连时被计算两次。 */
+    internal fun splitHealth(health: Double, sharedMax: Double, ownMax: Double): Float {
+        if (sharedMax <= 0.0) return 0f
+        return (ownMax * (health / sharedMax).coerceIn(0.0, 1.0)).toFloat()
+    }
+
+    private fun unlink(link: Link, notify: Boolean, leaving: ServerPlayer? = null) {
         if (!links.remove(link)) return
 
         val server = ServerHolder.server
-        val a: ServerPlayer? = server?.playerList?.getPlayer(link.initiator)
-        val b: ServerPlayer? = server?.playerList?.getPlayer(link.partner)
-
-        if (a != null) {
-            PerkEffects.removeAttribute(a, Attributes.MAX_HEALTH, HEALTH_MOD)
-            clampHealth(a)
-        }
-        if (b != null) {
-            PerkEffects.removeAttribute(b, Attributes.MAX_HEALTH, HEALTH_MOD)
-            clampHealth(b)
+        fun resolve(id: UUID) = leaving?.takeIf { it.uuid == id } ?: server?.playerList?.getPlayer(id)
+        val a = resolve(link.initiator)
+        val b = resolve(link.partner)
+        // 同步前发生的伤害和治疗也要结算。死亡事件由 onDeath 负责，不能在这里复活玩家。
+        val pool = link.sharedHealth + ((a?.health?.toDouble() ?: link.sharedHealth) - link.sharedHealth) +
+            ((b?.health?.toDouble() ?: link.sharedHealth) - link.sharedHealth)
+        val players = listOfNotNull(a, b)
+        for (player in players) PerkEffects.removeAttribute(player, Attributes.MAX_HEALTH, HEALTH_MOD)
+        // 同一 tick 内装备变化也可能改变生命上限，以移除共鸣后的实际数值为准。
+        val total = if (players.size == 2) players.sumOf { it.maxHealth.toDouble() } else link.sharedMax
+        for (player in players) {
+            if (!player.isAlive) continue
+            // 血池耗尽时走正常死亡流程，直接写 0 会绕开死亡事件和掉落。
+            if (pool <= 0.0) kill(player)
+            else player.health = splitHealth(pool, total, player.maxHealth.toDouble())
         }
 
         if (notify) {
-            a?.sendSystemMessage(
+            a?.takeUnless { it === leaving }?.sendSystemMessage(
                 Component.translatable("random-perks-bingo.message.resonance_unlinked", b?.name ?: Component.empty()),
                 false,
             )
-            b?.sendSystemMessage(
+            b?.takeUnless { it === leaving }?.sendSystemMessage(
                 Component.translatable("random-perks-bingo.message.resonance_unlinked", a?.name ?: Component.empty()),
                 false,
             )
@@ -232,13 +251,9 @@ object ResonanceService {
         val attribute = player.getAttribute(Attributes.MAX_HEALTH) ?: return
         if (attribute.getModifier(HEALTH_MOD) == null) return
 
+        val health = player.health.toDouble()
+        val sharedMax = player.maxHealth.toDouble()
         PerkEffects.removeAttribute(player, Attributes.MAX_HEALTH, HEALTH_MOD)
-        clampHealth(player)
-    }
-
-    private fun clampHealth(player: ServerPlayer) {
-        if (player.health > player.maxHealth) {
-            player.setHealth(player.maxHealth)
-        }
+        if (player.isAlive) player.health = splitHealth(health, sharedMax, player.maxHealth.toDouble())
     }
 }

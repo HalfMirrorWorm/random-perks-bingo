@@ -17,6 +17,7 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.math.sqrt
+import com.randomperks.recap.RecapService
 
 /**
  * 「传送时钟」词条的右键逻辑:
@@ -79,7 +80,7 @@ object WaypointService {
         val now = level.getServer().tickCount.toLong()
         val next = state.cooldowns[COOLDOWN_KEY] ?: 0L
         if (now < next) {
-            val remainSeconds = ((next - now) / 20).toInt()
+            val remainSeconds = ((next - now + 19) / 20).toInt()
             player.sendSystemMessage(
                 Component.translatable("random-perks-bingo.message.waypoint_cooldown", remainSeconds),
                 true,
@@ -96,7 +97,7 @@ object WaypointService {
             return true
         }
 
-        player.teleportTo(
+        val moved = player.teleportTo(
             level,
             spot.x + 0.5,
             spot.y.toDouble(),
@@ -106,8 +107,13 @@ object WaypointService {
             player.xRot,
             false,
         )
+        if (!moved) {
+            player.sendSystemMessage(Component.translatable("random-perks-bingo.message.waypoint_failed"), true)
+            return true
+        }
         consumeClock(player)
         state.cooldowns[COOLDOWN_KEY] = now + COOLDOWN_TICKS
+        RecapService.recordTrigger(player, PERK_ID)
         player.sendSystemMessage(
             Component.translatable("random-perks-bingo.message.waypoint_teleport"),
             true,

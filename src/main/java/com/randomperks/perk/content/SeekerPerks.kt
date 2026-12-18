@@ -66,6 +66,7 @@ import net.minecraft.world.entity.npc.wanderingtrader.WanderingTraderSpawner
 import net.minecraft.world.entity.ai.village.poi.PoiTypes
 import net.minecraft.world.level.levelgen.structure.BuiltinStructures
 import java.util.UUID
+import com.randomperks.recap.RecapService
 
 /**
  * 秘藏 SEEKER —— 补给 / 信息 / 找物 (HUD 信息类效果将在后续里程碑加入)。
@@ -173,6 +174,7 @@ object SeekerPerks {
             val next = ctx.state.cooldowns[id] ?: 0L
             if (current < next) return
             ctx.state.cooldowns[id] = current + COOLDOWN_TICKS
+            RecapService.recordTrigger(ctx.player, id)
             grant(ctx)
         }
 
@@ -204,6 +206,7 @@ object SeekerPerks {
             val next = ctx.state.cooldowns[id] ?: 0L
             if (current < next) return
             ctx.state.cooldowns[id] = current + COOLDOWN_TICKS
+            RecapService.recordTrigger(ctx.player, id)
             PerkEffects.giveStack(ctx.player, ItemStack(Items.ENDER_PEARL))
         }
 
@@ -270,6 +273,7 @@ object SeekerPerks {
             val current = now(ctx)
             if (current < (ctx.state.cooldowns[id] ?: 0L)) return
             ctx.state.cooldowns[id] = current + COOLDOWN_TICKS
+            RecapService.recordTrigger(ctx.player, id)
             PerkEffects.giveStack(ctx.player, ItemStack(Items.ENDER_CHEST))
         }
 
@@ -308,6 +312,7 @@ object SeekerPerks {
             val current = now(ctx)
             if (current < (ctx.state.cooldowns[id] ?: 0L)) return
             ctx.state.cooldowns[id] = current + COOLDOWN_TICKS
+            RecapService.recordTrigger(ctx.player, id)
             grant(ctx)
         }
 
@@ -363,11 +368,12 @@ object SeekerPerks {
                 world.random.nextFloat() * 360f, 0f,
             )
             trader.setDespawnDelay(48000)
-            world.addFreshEntity(trader)
+            if (!world.addFreshEntity(trader)) return false
             // 与原版一致: 给它一个漫游目标, 商人会自己在附近走动
             trader.setWanderTarget(pos)
             trader.setHomeTo(pos, 16)
 
+            val llamas = mutableListOf<net.minecraft.world.entity.animal.equine.TraderLlama>()
             repeat(2) { index ->
                 val llama = net.minecraft.world.entity.EntityTypes.TRADER_LLAMA
                     .create(world, net.minecraft.world.entity.EntitySpawnReason.EVENT) ?: return@repeat
@@ -376,10 +382,14 @@ object SeekerPerks {
                     world.random.nextFloat() * 360f, 0f,
                 )
                 llama.setDespawnDelay(47999)
-                world.addFreshEntity(llama)
-                // 与原版一致: 拴在商人身上, 羊驼会跟着他走
-                llama.setLeashedTo(trader, true)
+                if (world.addFreshEntity(llama)) llamas.add(llama)
             }
+            if (llamas.size != 2) {
+                llamas.forEach { it.discard() }
+                trader.discard()
+                return false
+            }
+            llamas.forEach { it.setLeashedTo(trader, true) }
             return true
         }
 
@@ -590,16 +600,9 @@ object SeekerPerks {
         private const val MAX_DISABLED = 3
 
         override fun onActivate(ctx: PerkContext) {
+            val world = ctx.player.level()
+            if (!spawnAt(world, ctx.player)) return PerkEffects.summonFailed(ctx.player)
             PerkEffects.giveStack(ctx.player, ItemStack(Items.EMERALD, EMERALD_REWARD))
-
-            val world = ctx.player.level() as? ServerLevel ?: return
-            if (!spawnAt(world, ctx.player)) {
-                ctx.player.sendSystemMessage(
-                    Component.translatable("random-perks-bingo.message.old_priest_failed"),
-                    false,
-                )
-            }
-
             ctx.state.markUsed(id)
             PerkGrantService.notifyPerkListChanged(ctx.player)
             PerkGrantService.syncAbilities(ctx.player)
@@ -622,7 +625,7 @@ object SeekerPerks {
             // 交易列表按 1→5 级的 TradeSet 自己抽。先摆好位置, 战利品上下文里的原点才是玩家脚下。
             villager.setOffers(buildMasterClericOffers(villager, world))
             villager.setPersistenceRequired()
-            world.addFreshEntity(villager)
+            if (!world.addFreshEntity(villager)) return false
 
             // 诊断: 把逐级累积出来的交易列表打出来, 方便核对等级顺序与内容
             RandomPerksMod.logger.info(

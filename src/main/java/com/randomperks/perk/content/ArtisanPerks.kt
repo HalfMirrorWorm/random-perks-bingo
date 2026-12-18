@@ -38,6 +38,7 @@ import net.minecraft.server.level.ServerPlayer
 import net.minecraft.network.chat.Component
 import net.minecraft.resources.Identifier
 import java.util.UUID
+import com.randomperks.recap.RecapService
 
 /**
  * 匠造 ARTISAN —— 工具 / 建造 / 功能性物品。
@@ -111,6 +112,7 @@ object ArtisanPerks {
             val next = ctx.state.cooldowns[id] ?: 0L
             if (current < next) return
             ctx.state.cooldowns[id] = current + COOLDOWN_TICKS
+            RecapService.recordTrigger(ctx.player, id)
             grant(ctx)
         }
 
@@ -513,7 +515,9 @@ object ArtisanPerks {
         )
 
         /** 每件纹饰装备提供的生命上限 */
-        private const val HEALTH_PER_PIECE = 8.0
+        internal const val HEALTH_PER_PIECE = 8.0
+        internal fun trimCount(player: ServerPlayer) =
+            ARMOR_SLOTS.count { player.getItemBySlot(it).get(DataComponents.TRIM) != null }
 
         /** 全部盔甲纹饰模板 (26.3 共 18 种) */
         private val TRIM_TEMPLATES = arrayOf(
@@ -551,9 +555,7 @@ object ArtisanPerks {
         override fun onEquipmentChange(ctx: PerkContext) = refresh(ctx)
 
         private fun refresh(ctx: PerkContext) {
-            val trimmed = ARMOR_SLOTS.count { slot ->
-                ctx.player.getItemBySlot(slot).get(DataComponents.TRIM) != null
-            }
+            val trimmed = trimCount(ctx.player)
 
             if (trimmed == 0) {
                 PerkEffects.removeAttribute(ctx.player, Attributes.MAX_HEALTH, MOD_HEALTH)

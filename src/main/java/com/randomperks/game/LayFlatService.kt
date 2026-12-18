@@ -46,6 +46,8 @@ object LayFlatService {
     /** 中途死掉、等着重生时领石斧的玩家 */
     private val failed = mutableSetOf<UUID>()
 
+    internal fun deadline(id: UUID) = active[id]
+
     fun register() {
         // 到期结算: 发两枚罗盘
         ServerTickEvents.END_SERVER_TICK.register { server ->

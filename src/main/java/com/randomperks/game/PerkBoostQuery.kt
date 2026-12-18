@@ -216,6 +216,10 @@ object PerkBoostQuery {
     /** 每拥有一个其他深掘词条的概率加成 */
     private const val VEIN_SCENT_PER_ALLY = 0.03f
 
+    internal fun tailwindPercent(others: Int) = 18 + 3 * others.coerceAtLeast(0)
+
+    internal fun veinChance(allies: Int) = VEIN_SCENT_BASE + VEIN_SCENT_PER_ALLY * allies.coerceAtLeast(0)
+
     /** 老矿工的额外掉落概率 */
     private const val COLLECTOR_CHANCE = 0.40f
 
@@ -236,7 +240,7 @@ object PerkBoostQuery {
             val allies = state.ownedPerks.count {
                 it.archetype == com.randomperks.perk.PerkArchetype.DELVER
             } - 1
-            val vein = VEIN_SCENT_BASE + VEIN_SCENT_PER_ALLY * allies.coerceAtLeast(0)
+            val vein = veinChance(allies)
             chance = combineChance(chance, vein)
         }
 

@@ -5,6 +5,7 @@ import com.randomperks.state.PerkStateManager
 import com.randomperks.state.PlayerPerkState
 import net.minecraft.network.chat.Component
 import net.minecraft.server.level.ServerPlayer
+import com.randomperks.recap.RecapService
 
 /**
  * "反制"特质: 消耗一次充能, 无效化其他玩家下一次对你施加的负面词条效果。
@@ -40,6 +41,7 @@ object PerkCounterService {
         if (!state.hasPerk(PERK_ID) || !isArmed(state)) return false
 
         disarm(state)
+        RecapService.recordTrigger(target, PERK_ID)
 
         // 被反制的词条同样消耗一次使用次数 (多次使用的贮藏词条只扣一次)
         val sourceState = PerkStateManager.get(source.uuid)

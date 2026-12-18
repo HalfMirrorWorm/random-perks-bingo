@@ -2,7 +2,7 @@ package com.randomperks.game
 
 import com.randomperks.state.PerkStateManager
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents
-import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents
+import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents
 import net.fabricmc.fabric.api.event.player.UseBlockCallback
 import net.fabricmc.fabric.api.event.player.UseItemCallback
 import net.minecraft.world.level.block.ShulkerBoxBlock
@@ -87,8 +87,8 @@ object ContainerOpenService {
         }
 
         // 断开连接时补一次写回, 尽量赶在玩家存档落盘之前
-        ServerPlayConnectionEvents.DISCONNECT.register { handler, _ ->
-            val uuid = handler.player.uuid
+        ServerPlayerEvents.LEAVE.register { player ->
+            val uuid = player.uuid
             sessions.remove(uuid)?.let { syncBack(it) }
         }
     }

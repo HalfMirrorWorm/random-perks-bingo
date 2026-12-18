@@ -37,6 +37,7 @@ import net.minecraft.network.chat.Component
 import net.minecraft.resources.Identifier
 import net.minecraft.world.level.gamerules.GameRules
 import net.minecraft.world.level.Level
+import com.randomperks.recap.RecapService
 
 /**
  * 猎杀 HUNTER —— 战斗 / 怪物掉落。
@@ -106,6 +107,7 @@ object HunterPerks {
 
         override fun onKill(ctx: PerkContext, victim: LivingEntity) {
             ctx.player.heal(2f)
+            RecapService.recordTrigger(ctx.player, id)
         }
     }
 
@@ -147,6 +149,7 @@ object HunterPerks {
             if (ctx.player.random.nextFloat() >= 0.30f) return
             val world = ctx.player.level() as? ServerLevel ?: return
             victim.spawnAtLocation(world, ItemStack(rollLoot(ctx.player.random)))
+            RecapService.recordTrigger(ctx.player, id)
         }
     }
 
@@ -176,6 +179,7 @@ object HunterPerks {
                 val source = victim.lastDamageSource ?: return
                 (victim as? MobLootInvoker)?.invokeDropLoot(world, source, true)
             }
+            RecapService.recordTrigger(ctx.player, id)
             ctx.player.sendSystemMessage(net.minecraft.network.chat.Component.translatable("random-perks-bingo.message.loot_bag"), false)
         }
 
@@ -412,6 +416,7 @@ object HunterPerks {
         override fun onKill(ctx: PerkContext, victim: LivingEntity) {
             // add(food, saturationModifier): 饱和度增量 = food * saturationModifier * 2
             ctx.player.foodData.eat(2, 0.5f)
+            RecapService.recordTrigger(ctx.player, id)
         }
     }
 
@@ -449,6 +454,7 @@ object HunterPerks {
             val current = ctx.state.memory[BONUS_KEY]?.toDoubleOrNull() ?: 0.0
             val bonus = current + BONUS_PER_KILL
             ctx.state.memory[BONUS_KEY] = bonus.toString()
+            RecapService.recordTrigger(ctx.player, id)
             applyBonus(ctx)
             ctx.player.heal(BONUS_PER_KILL.toFloat())
         }
@@ -501,10 +507,9 @@ object HunterPerks {
 
             val target = PerkTargets.resolve(player, uuid) ?: return
             if (PerkCounterService.tryCounter(target, player, id)) return
-            if (strike(target)) {
-                state.markUsed(id)
-                PerkApplicationHistory.record(target, id, player)
-            }
+            if (!strike(target)) return PerkEffects.summonFailed(player)
+            state.markUsed(id)
+            PerkApplicationHistory.record(target, id, player)
         }
 
         /** 在目标位置劈一次闪电 (16 格内的引雷针会把闪电引过去); @return 是否成功生成 */
@@ -520,8 +525,7 @@ object HunterPerks {
             } else {
                 lightning.snapTo(target.x, target.y, target.z)
             }
-            world.addFreshEntity(lightning)
-            return true
+            return world.addFreshEntity(lightning)
         }
 
         /** 在半径内寻找最近的引雷针 (找不到返回 null) */
@@ -620,7 +624,7 @@ object HunterPerks {
 
             val target = PerkTargets.resolve(player, uuid) ?: return
             if (PerkCounterService.tryCounter(target, player, id)) return
-            if (!spawnChargedCreeper(target)) return
+            if (!spawnChargedCreeper(target)) return PerkEffects.summonFailed(player)
             state.markUsed(id)
             PerkApplicationHistory.record(target, id, player)
             player.sendSystemMessage(
@@ -657,8 +661,7 @@ object HunterPerks {
             creeper.setTarget(target)
             // 标记: 只有这只苦力怕的爆炸会把方块变成矿石
             NukeExplosionService.mark(creeper)
-            world.addFreshEntity(creeper)
-            return true
+            return world.addFreshEntity(creeper)
         }
     }
 
@@ -716,6 +719,7 @@ object HunterPerks {
             if (now - last < INTERVAL_TICKS) return
             ctx.state.memory[TICK_KEY] = now.toString()
             giveArrows(ctx)
+            RecapService.recordTrigger(ctx.player, id)
         }
 
         /** 发一组: **同一种**随机药水 × 4 支 */
@@ -762,6 +766,7 @@ object HunterPerks {
             val source = victim.lastDamageSource ?: return
             // 让这只怪的掉落表再滚一次 —— 掉落物直接从它自己身上出来; 与原版死亡掉落同一套结算
             (victim as MobLootInvoker).invokeDropLoot(world, source, true)
+            RecapService.recordTrigger(ctx.player, id)
         }
     }
 
@@ -854,6 +859,7 @@ object HunterPerks {
 
             ctx.state.memory[MEMORY_KEY] = if (known.isEmpty()) typeId else "$known,$typeId"
             PerkEffects.giveStack(ctx.player, ItemStack(Items.GOLD_INGOT, REWARD))
+            RecapService.recordTrigger(ctx.player, id)
         }
     }
 

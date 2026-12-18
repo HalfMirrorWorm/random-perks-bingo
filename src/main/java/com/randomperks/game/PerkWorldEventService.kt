@@ -29,6 +29,7 @@ import net.minecraft.server.level.ServerPlayer
 import net.minecraft.server.level.ServerLevel
 import net.minecraft.world.InteractionResult
 import net.minecraft.world.InteractionHand
+import com.randomperks.recap.RecapService
 
 /**
  * 把世界事件 (击杀 / 破坏方块 / 装备变化 / 实体交互) 分发给玩家已获得的词条。
@@ -80,6 +81,7 @@ object PerkWorldEventService {
             if (player.random.nextFloat() >= SEED_BONUS_CHANCE) return@register
 
             Block.popResource(world, pos, ItemStack(SEED_POOL[player.random.nextInt(SEED_POOL.size)]))
+            RecapService.recordTrigger(player, "harvest_gleaning")
         }
 
         // 受伤后 → "逃跑计划": 挨了生物一下就给速度 II + 抗性 I
@@ -90,6 +92,7 @@ object PerkWorldEventService {
             // "生物伤害" = 有生物作为攻击者 (含玩家); 摔落/岩浆这类没有攻击者的不触发
             if (source.entity !is LivingEntity) return@register
             if (!PerkBoostQuery.hasEscapePlan(player)) return@register
+            RecapService.recordTrigger(player, "swift_escape_plan")
 
             player.addEffect(MobEffectInstance(MobEffects.SPEED, ESCAPE_PLAN_TICKS, 1))
             player.addEffect(MobEffectInstance(MobEffects.RESISTANCE, ESCAPE_PLAN_TICKS, 0))
@@ -116,6 +119,7 @@ object PerkWorldEventService {
             if (victim.team?.name != team) return@register true
 
             victim.heal(amount)
+            RecapService.recordTrigger(attacker, "hunter_first_aid_punch")
             victim.level().sendParticles(
                 ParticleTypes.HEART,
                 victim.x,
@@ -140,6 +144,7 @@ object PerkWorldEventService {
             val attacker = source.entity as? ServerPlayer ?: return@register true
             if (!PerkBoostQuery.hasSpiderWeaving(attacker)) return@register true
             spider.addEffect(MobEffectInstance(MobEffects.WEAVING, 5 * 20, 0))
+            RecapService.recordTrigger(attacker, "hunter_spider_weaving")
             true
         }
 

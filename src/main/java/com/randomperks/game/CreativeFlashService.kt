@@ -24,6 +24,8 @@ object CreativeFlashService {
 
     private val active = mutableMapOf<UUID, Flash>()
 
+    internal fun deadline(id: UUID) = active[id]?.endTick
+
     fun register() {
         ServerTickEvents.END_SERVER_TICK.register { server ->
             if (active.isEmpty()) return@register

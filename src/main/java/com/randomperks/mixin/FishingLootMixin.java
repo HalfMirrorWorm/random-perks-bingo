@@ -42,6 +42,7 @@ public class FishingLootMixin {
         if (owner.getRandom().nextFloat() >= BONUS_NAUTILUS_CHANCE) return loot;
 
         loot.add(new ItemStack(Items.NAUTILUS_SHELL));
+        com.randomperks.recap.RecapService.INSTANCE.recordTrigger(owner, "harvest_lucky_fishing");
         return loot;
     }
 }

@@ -6,6 +6,7 @@ import com.randomperks.perk.PerkArchetype
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.screens.Screen
 import net.minecraft.network.chat.Component
+import net.minecraft.client.gui.components.EditBox
 
 /**
  * 词条百科 (按键 K 打开)。
@@ -19,14 +20,13 @@ class PerkCatalogScreen(
 
     private companion object {
         const val DIM_BACKGROUND = 0x90000000.toInt()
-        const val COLUMNS = 3
+        const val SEARCH_Y = 28
         const val COL_GAP = 6
         const val CARD_HEIGHT = 26
         const val ROW_GAP = 4
-        const val TABS_TOP = 42
+        const val TABS_TOP = 52
         const val TAB_HEIGHT = 14
-        const val LIST_TOP = 64
-        const val LIST_BOTTOM_MARGIN = 22
+        const val LIST_BOTTOM_MARGIN = 12
         const val MAX_WIDTH = 480
 
         const val TAB_BG_SELECTED = 0xE0505050.toInt()
@@ -45,8 +45,13 @@ class PerkCatalogScreen(
 
     private var scrollOffset = 0
     private var maxScroll = 0
-    private var hovered = -1
-    private var hoveredTab = -1
+    private var columns = 3
+    private var query = ""
+    private var results = emptyList<PerkOptionData>()
+    private var tabColumns = 1
+    private var listTop = 0
+    private lateinit var search: EditBox
+    private val labels = mutableMapOf<String, Pair<String, String>>()
 
     private var listLeft = 0
     private var listWidth = 0
@@ -65,27 +70,54 @@ class PerkCatalogScreen(
     override fun init() {
         listWidth = (width - 40).coerceAtMost(MAX_WIDTH)
         listLeft = (width - listWidth) / 2
-        cardWidth = (listWidth - COL_GAP * (COLUMNS - 1)) / COLUMNS
-        scrollOffset = 0
-    }
-
-    private fun filtered(): List<PerkOptionData> {
-        val list = if (selectedArchetype == null) {
-            allPerks
-        } else {
-            allPerks.filter { ScreenStyle.archetype(it.archetypeOrdinal) == selectedArchetype }
+        labels.clear()
+        for (perk in allPerks) {
+            labels[perk.id] = Component.translatable("random-perks-bingo.perk.${perk.id}.name").string to
+                perkDescription(perk.id).string
         }
-        return sortState.sort(list)
+        columns = catalogColumns(listWidth, labels.values.maxOfOrNull { font.width(it.first) } ?: 0)
+        cardWidth = (listWidth - COL_GAP * (columns - 1)) / columns
+        val wanted = tabs.maxOf { font.width(tabName(it)) } + 10
+        val capacity = (listWidth / wanted).coerceAtLeast(1)
+        val rows = (tabs.size + capacity - 1) / capacity
+        tabColumns = (tabs.size + rows - 1) / rows
+        listTop = TABS_TOP + rows * (TAB_HEIGHT + 2) + 4
+
+        val label = Component.translatable("random-perks-bingo.catalog.search")
+        search = EditBox(font, listLeft, SEARCH_Y, (listWidth - 94).coerceAtLeast(60), 18, label)
+        search.setMaxLength(64)
+        search.setHint(label)
+        search.value = query
+        search.setResponder {
+            query = it
+            refreshResults()
+        }
+        addRenderableWidget(search)
+        refreshResults()
     }
 
-    private fun tabWidth() = listWidth / tabs.size
+    private fun refreshResults() {
+        results = sortState.sort(allPerks.filter {
+            val (name, description) = labels.getValue(it.id)
+            (selectedArchetype == null || ScreenStyle.archetype(it.archetypeOrdinal) == selectedArchetype) &&
+                matchesPerk(query, name, description, it.id)
+        })
+        scrollOffset = 0
+        maxScroll = 0
+        draggingScrollBar = false
+    }
 
-    /** 直接用点击坐标做 tab 命中检测, 不依赖上一帧渲染时记录的 hoveredTab */
+    private fun tabName(archetype: PerkArchetype?) = Component.translatable(
+        if (archetype == null) "random-perks-bingo.catalog.all" else "random-perks-bingo.archetype.${archetype.id}",
+    )
+
+    private fun tabWidth() = (listWidth / tabColumns).coerceAtLeast(1)
     private fun tabAt(mouseX: Double, mouseY: Double): Int {
-        if (mouseY < TABS_TOP || mouseY > TABS_TOP + TAB_HEIGHT) return -1
-        val w = tabWidth()
-        if (mouseX < listLeft || mouseX >= listLeft + w * tabs.size) return -1
-        return ((mouseX - listLeft) / w).toInt().coerceIn(0, tabs.size - 1)
+        val dx = mouseX - listLeft
+        val dy = mouseY - TABS_TOP
+        if (dx < 0 || dy < 0 || dx >= tabColumns * tabWidth() || dx % tabWidth() >= tabWidth() - 2 ||
+            dy % (TAB_HEIGHT + 2) >= TAB_HEIGHT) return -1
+        return dy.toInt() / (TAB_HEIGHT + 2) * tabColumns + dx.toInt() / tabWidth()
     }
 
     private fun listBottom() = height - LIST_BOTTOM_MARGIN
@@ -98,22 +130,22 @@ class PerkCatalogScreen(
         sortBoxes = drawPerkSortButtons(context, font, width - 8, 6, sortState, mouseX, mouseY)
 
         // 标题 + 收集进度
-        context.centeredText(font, title, width / 2, 14, ScreenStyle.TEXT_NAME)
-        context.centeredText(
-            font,
-            Component.translatable("random-perks-bingo.catalog.progress", ownedIds.size, allPerks.size),
-            width / 2, 27, ScreenStyle.TEXT_HIGHLIGHT,
-        )
+        context.text(font, font.fitLabel(title.string, (sortBoxes.last().second[0] - listLeft - 6).coerceAtLeast(1)),
+            listLeft, 8, ScreenStyle.TEXT_NAME)
+        val progress = if (query.isBlank() && selectedArchetype == null) {
+            Component.translatable("random-perks-bingo.catalog.progress", ownedIds.size, allPerks.size)
+        } else {
+            Component.literal("${results.count { it.id in ownedIds }} / ${results.size}")
+        }
+        val progressText = if (font.width(progress) <= 88) progress.string else "${ownedIds.size} / ${allPerks.size}"
+        context.text(font, progressText, listLeft + listWidth - font.width(progressText), SEARCH_Y + 5, ScreenStyle.TEXT_HIGHLIGHT)
 
-        // 流派筛选标签
-        hoveredTab = -1
         val tabW = tabWidth()
         for ((i, archetype) in tabs.withIndex()) {
-            val x = listLeft + i * tabW
-            val y = TABS_TOP
+            val x = listLeft + i % tabColumns * tabW
+            val y = TABS_TOP + i / tabColumns * (TAB_HEIGHT + 2)
             val w = tabW - 2
-            val isHovered = mouseX in x..(x + w) && mouseY in y..(y + TAB_HEIGHT)
-            if (isHovered) hoveredTab = i
+            val isHovered = tabAt(mouseX.toDouble(), mouseY.toDouble()) == i
             val isSelected = selectedArchetype == archetype
 
             context.fill(x, y, x + w, y + TAB_HEIGHT, when {
@@ -121,41 +153,40 @@ class PerkCatalogScreen(
                 isHovered -> TAB_BG_HOVER
                 else -> TAB_BG
             })
-            val label = if (archetype == null) {
-                Component.translatable("random-perks-bingo.catalog.all")
-            } else {
-                Component.translatable("random-perks-bingo.archetype.${archetype.id}")
-            }
+            val label = tabName(archetype)
             context.centeredText(
                 font, label, x + w / 2, y + 3,
                 if (isSelected) ScreenStyle.TEXT_NAME else ScreenStyle.TEXT_DESC,
             )
         }
 
-        val perks = filtered()
+        val perks = results
         if (perks.isEmpty()) {
+            context.centeredText(font, Component.translatable("random-perks-bingo.catalog.no_match"),
+                width / 2, listTop + 14, ScreenStyle.TEXT_DIM)
             super.extractRenderState(context, mouseX, mouseY, delta)
             return
         }
 
         // 网格布局
-        val listHeight = listBottom() - LIST_TOP
-        val rows = (perks.size + COLUMNS - 1) / COLUMNS
+        val listHeight = (listBottom() - listTop).coerceAtLeast(1)
+        val rows = (perks.size + columns - 1) / columns
         val rowHeight = CARD_HEIGHT + ROW_GAP
         val contentHeight = rows * rowHeight
         maxScroll = (contentHeight - listHeight + ROW_GAP).coerceAtLeast(0)
         scrollOffset = scrollOffset.coerceIn(0, maxScroll)
 
-        hovered = -1
-        context.enableScissor(listLeft - 4, LIST_TOP, listLeft + listWidth + 4, listBottom())
+        var hovered = -1
+        context.enableScissor(listLeft - 4, listTop, listLeft + listWidth + 4, listBottom())
 
         for ((index, perk) in perks.withIndex()) {
-            val row = index / COLUMNS
-            val col = index % COLUMNS
+            val row = index / columns
+            val col = index % columns
             val x = listLeft + col * (cardWidth + COL_GAP)
-            val y = LIST_TOP + row * rowHeight - scrollOffset
+            val y = listTop + row * rowHeight - scrollOffset
 
-            val isHovered = mouseX in x..(x + cardWidth) && mouseY in y..(y + CARD_HEIGHT)
+            if (y + CARD_HEIGHT <= listTop || y >= listBottom()) continue
+            val isHovered = mouseY in listTop until listBottom() && mouseX in x until (x + cardWidth) && mouseY in y until (y + CARD_HEIGHT)
             if (isHovered) hovered = index
 
             drawCard(context, perk, x, y, isHovered)
@@ -167,27 +198,22 @@ class PerkCatalogScreen(
         if (maxScroll > 0) {
             val barX = listLeft + listWidth + 8
             val barHeight = (listHeight * listHeight / contentHeight).coerceAtLeast(12)
-            val barY = LIST_TOP + (listHeight - barHeight) * scrollOffset / maxScroll
+            val barY = listTop + (listHeight - barHeight) * scrollOffset / maxScroll
             scrollBarX = barX
-            scrollBarTop = LIST_TOP
+            scrollBarTop = listTop
             scrollBarBottom = listBottom()
             scrollThumbHeight = barHeight
-            context.fill(barX, LIST_TOP, barX + 2, listBottom(), ScreenStyle.DIVIDER)
+            context.fill(barX, listTop, barX + 2, listBottom(), ScreenStyle.DIVIDER)
             context.fill(barX - 1, barY, barX + 3, barY + barHeight, 0x90FFFFFF.toInt())
         } else {
             draggingScrollBar = false
         }
 
-        // 悬停描述
+        // 悬停时显示完整名称和描述
         if (hovered in perks.indices) {
             val perk = perks[hovered]
-            val lines = font.split(Component.translatable("random-perks-bingo.perk.${perk.id}.desc"), width - 100)
-            var textY = height - 12 - lines.size * 10
-            context.fill(30, textY - 5, width - 30, height - 5, 0xC0000000.toInt())
-            for (line in lines) {
-                context.centeredText(font, line, width / 2, textY, ScreenStyle.TEXT_DESC)
-                textY += 10
-            }
+            val (name, description) = labels.getValue(perk.id)
+            context.setTooltipForNextFrame(font, font.perkTooltip(name, description, width), mouseX, mouseY)
         }
 
         super.extractRenderState(context, mouseX, mouseY, delta)
@@ -214,7 +240,7 @@ class PerkCatalogScreen(
         // 名称 + 流派
         context.text(
             font,
-            Component.translatable("random-perks-bingo.perk.${perk.id}.name"),
+            font.fitLabel(labels.getValue(perk.id).first, cardWidth - 32),
             x + 27, y + 5,
             if (owned) displayColor else LOCKED_NAME,
         )
@@ -243,12 +269,14 @@ class PerkCatalogScreen(
         val mouseX = event.x()
         val mouseY = event.y()
         val button = event.button()
+        if (search.isMouseOver(mouseX, mouseY)) return super.mouseClicked(event, doubleClick)
+        clearFocus()
         // 排序切换
         for ((mode, box) in sortBoxes) {
             if (mouseX in box[0].toDouble()..(box[0] + box[2]).toDouble() &&
                 mouseY in box[1].toDouble()..(box[1] + box[3]).toDouble()
             ) {
-                if (sortState.click(mode)) scrollOffset = 0
+                if (button == 1 && sortState.click(mode)) refreshResults()
                 return true
             }
         }
@@ -262,7 +290,7 @@ class PerkCatalogScreen(
         val tab = tabAt(mouseX, mouseY)
         if (button == 1 && tab in tabs.indices) {
             selectedArchetype = tabs[tab]
-            scrollOffset = 0
+            refreshResults()
             return true
         }
         return super.mouseClicked(event, doubleClick)

@@ -1,0 +1,47 @@
+package com.randomperks.client.screen
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+class PerkBrowseTest {
+    @Test
+    fun `short screens reclaim space for description lines without overlapping the battery`() {
+        val split = net.minecraft.client.StringSplitter { _, _ -> 6f }
+        val card = PerkChoiceLayout.Card("Example", "A".repeat(160), true)
+        val layout = PerkChoiceLayout(320, 240, true, List(3) { card }, split)
+        assertTrue(layout.lines.first().size >= 7)
+        assertTrue(layout.iconTop + layout.iconSize < layout.nameY - layout.cardY)
+        assertTrue(layout.batteryY + 8 < layout.descriptionY(true))
+        assertTrue(layout.needsTooltip(0))
+    }
+
+    @Test
+    fun `catalog adapts to localized names and narrow viewports`() {
+        assertEquals(2, catalogColumns(280, 123))
+        assertEquals(2, catalogColumns(440, 123))
+        assertEquals(3, catalogColumns(480, 123))
+        assertEquals(3, catalogColumns(440, 57))
+        assertEquals(1, catalogColumns(140, 123))
+    }
+
+    @Test
+    fun `search matches names descriptions and ids without case sensitivity`() {
+        fun find(query: String) = matchesPerk(query, "顺风而行", "移动速度 +18%", "swift_tailwind")
+        for (query in listOf("", " 风而 ", "速度", "18%", "TAILWIND")) assertTrue(find(query))
+        assertFalse(find("矿石"))
+    }
+
+    @Test
+    fun `mouse coordinates skip gaps and incomplete rows`() {
+        fun hit(x: Double, y: Double) = slotAt(x, y, 60, 70, 9, 20, 13, 2)
+        assertEquals(0, hit(60.0, 70.0))
+        assertEquals(-1, hit(59.9, 70.0))
+        assertEquals(-1, hit(78.0, 70.0))
+        assertEquals(-1, hit(60.0, 88.0))
+        assertEquals(12, hit(120.0, 90.0))
+        assertEquals(-1, hit(140.0, 90.0))
+        assertEquals(-1, hit(240.0, 70.0))
+    }
+}

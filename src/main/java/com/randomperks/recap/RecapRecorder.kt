@@ -25,6 +25,7 @@ internal class RecapRecorder(
     private var teams = emptyList<RecapTeam>()
     private val picks = mutableListOf<RecapPick>()
     private val captures = mutableListOf<RecapCapture>()
+    private val activity = linkedMapOf<Pair<String, String>, RecapActivity>()
     private var nextSaveTick = 0
     private var pendingLastSave = false
 
@@ -43,12 +44,14 @@ internal class RecapRecorder(
         // 续局可能已经自动保存过。选取同一局中记录最完整的快照，不能把两份前缀拼两次。
         val saved = listOfNotNull(read(activeFile), last)
             .filter { it.gameId == id }
-            .maxByOrNull { it.picks.size + it.captures.size }
+            .maxByOrNull { it.picks.size + it.captures.size + it.activity.sumOf { row -> row.uses + row.triggers } }
         picks.clear()
         captures.clear()
+        activity.clear()
         if (saved != null) {
             picks.addAll(saved.picks)
             captures.addAll(saved.captures)
+            saved.activity.associateByTo(activity) { it.playerUuid to it.perkId }
         }
         teams = (saved?.teams.orEmpty() + currentTeams).distinctBy { it.id }
 
@@ -70,11 +73,18 @@ internal class RecapRecorder(
         picks.add(RecapPick(seconds(), playerUuid, playerName, teamId, perkId))
     }
 
+    fun recordActivity(uuid: String, name: String, team: String, perk: String, trigger: Boolean) {
+        if (activeId == null) return
+        val key = uuid to perk
+        val row = activity[key] ?: RecapActivity(uuid, name, team, perk)
+        activity[key] = if (trigger) row.copy(triggers = row.triggers + 1) else row.copy(uses = row.uses + 1)
+    }
+
     private fun seconds(): Int =
         ((now() - clockOrigin) / 1000L).coerceIn(0L, Int.MAX_VALUE.toLong()).toInt()
 
     private fun snapshot(id: String, endedAt: Long = 0L) =
-        RecapData(id, startedAt, endedAt, teams, picks.toList(), captures.toList())
+        RecapData(id, startedAt, endedAt, teams, picks.toList(), captures.toList(), activity.values.toList())
 
     fun tick(tick: Int) {
         if ((activeId == null && !pendingLastSave) || tick < nextSaveTick) return
@@ -109,6 +119,7 @@ internal class RecapRecorder(
         activeId = null
         picks.clear()
         captures.clear()
+        activity.clear()
         teams = emptyList()
         if (!pendingLastSave) deleteProgress()
     }
