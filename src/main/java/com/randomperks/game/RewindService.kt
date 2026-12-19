@@ -344,7 +344,7 @@ object RewindService {
             return
         }
         pending = PendingRewind(player.uuid, perkId, server.tickCount + COUNTDOWN_TICKS)
-        broadcast(server, "【逆转时间】10 秒后，本局将回到最近一次记录点……")
+        broadcast(server, "start", COUNTDOWN_TICKS / 20)
     }
 
     private fun tick(server: MinecraftServer) {
@@ -364,7 +364,7 @@ object RewindService {
                     pending = null
                     execute(server, current)
                 } else if (remaining % 20 == 0) {
-                    broadcast(server, "【逆转时间】${remaining / 20} 秒…", overlay = true)
+                    broadcast(server, "countdown", remaining / 20, overlay = true)
                 }
             }
         }
@@ -456,7 +456,7 @@ object RewindService {
         },
     )
 
-    private fun capturePerks(): List<PerkSnapshot> = PerkStateManager.all().map { state ->
+    private fun capturePerks(): List<PerkSnapshot> = PerkStateManager.all().filter { it.hasSavedData() }.map { state ->
         PerkSnapshot(
             uuid = state.uuid,
             pendingOffers = state.pendingOffers.map { it.toList() },
@@ -548,7 +548,7 @@ object RewindService {
     private fun execute(server: MinecraftServer, request: PendingRewind) {
         val snap = checkpoint
         if (snap == null) {
-            broadcast(server, "【逆转时间】没有可用的记录点。")
+            broadcast(server, "empty")
             return
         }
 
@@ -566,7 +566,7 @@ object RewindService {
         val minutes = elapsedTicks / 1200
         val rewindMillis = (System.currentTimeMillis() - snap.time).coerceAtLeast(0L)
         restoreJob = RestoreJob(snap, request.uuid, request.perkId, minutes, rewindMillis, edits, truncated)
-        broadcast(server, "【逆转时间】时间开始倒流……")
+        broadcast(server, "restoring")
         RandomPerksMod.logger.info(
             "[Rewind] rewinding to checkpoint {} min ago ({} block edits, truncated={})",
             minutes, edits.size, truncated,
@@ -614,12 +614,11 @@ object RewindService {
             discardLooseEntitiesSince(server, job.checkpoint)
             reapplyPerks(server)
 
-            val suffix = if (job.truncated) "（方块变更记录达到上限，部分方块未能还原）" else ""
-            broadcast(server, "【逆转时间】本局已回到 ${job.minutes} 分钟前的记录点。$suffix")
+            broadcast(server, if (job.truncated) "partial" else "done", job.minutes)
             RandomPerksMod.logger.info("[Rewind] rewind finished ({} min back)", job.minutes)
         } catch (t: Throwable) {
             RandomPerksMod.logger.error("[Rewind] rewind failed", t)
-            broadcast(server, "【逆转时间】回溯过程中出现异常，已尽量恢复。")
+            broadcast(server, "error")
         } finally {
             restoring = false
             pending = null
@@ -838,6 +837,7 @@ object RewindService {
                 .onFailure { RandomPerksMod.logger.warn("[Rewind] perk {} list-change failed", perk.id, it) }
         }
         PerkGrantService.syncAbilities(player)
+        PerkGrantService.notifyChoices(player, invalidate = true)
     }
 
     // ------------------------------------------------------------------
@@ -851,9 +851,10 @@ object RewindService {
         journalTruncated = false
     }
 
-    private fun broadcast(server: MinecraftServer, text: String, overlay: Boolean = false) {
+    private fun broadcast(server: MinecraftServer, key: String, vararg args: Any, overlay: Boolean = false) {
+        val text = Component.translatable("random-perks-bingo.rewind.$key", *args)
         for (player in server.playerList.players) {
-            player.sendSystemMessage(Component.literal(text), overlay)
+            player.sendSystemMessage(text, overlay)
         }
     }
 }

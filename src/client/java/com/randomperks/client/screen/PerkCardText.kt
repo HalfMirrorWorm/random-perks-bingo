@@ -44,4 +44,17 @@ fun catalogColumns(width: Int, longestName: Int): Int =
 
 fun matchesPerk(query: String, name: String, description: String, id: String): Boolean =
     query.isBlank() || name.contains(query.trim(), true) || description.contains(query.trim(), true) ||
-        id.contains(query.trim(), true)
+        id.contains(query.trim(), true) ||
+        com.randomperks.client.compat.PinyinTable.matches(name, query.trim().lowercase(), perkName = true)
+
+enum class CatalogFilter(val key: String) {
+    ALL("any"), OWNED("owned"), MISSING("missing"), ACTIVE("active"), CLEANSE("cleanse");
+
+    fun accepts(id: String, owned: Boolean, storable: Boolean): Boolean = when (this) {
+        ALL -> true
+        OWNED -> owned
+        MISSING -> !owned
+        ACTIVE -> storable || id == "summon_resonance"
+        CLEANSE -> id in com.randomperks.game.PerkDownsideSuppression.ELIGIBLE
+    }
+}

@@ -38,6 +38,9 @@ object SharedFortuneService {
     /** source UUID → (target UUID → (effect → 我们最后施加的实例)) */
     private val tracked = mutableMapOf<UUID, MutableMap<UUID, MutableMap<Holder<MobEffect>, Applied>>>()
 
+    internal fun recipientCount(source: ServerPlayer) =
+        source.level().getServer().playerList.players.count { isValidTarget(source, it) }
+
     fun register() {
         ServerTickEvents.END_SERVER_TICK.register { server -> tick(server) }
     }

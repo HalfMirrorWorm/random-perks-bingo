@@ -11,6 +11,7 @@ import com.randomperks.server.ServerHolder
 import com.randomperks.state.ChoiceKind
 import com.randomperks.state.OfferKind
 import com.randomperks.state.PerkStateManager
+import com.randomperks.state.PlayerPerkState
 import net.minecraft.server.level.ServerPlayer
 import net.minecraft.sounds.SoundSource
 import net.minecraft.sounds.SoundEvents
@@ -100,7 +101,7 @@ object PerkGrantService {
             }
 
             if (added > 0) {
-                notifyChoices(player)
+                notifyChoices(player, gained = true)
                 anyGranted = true
             }
         }
@@ -115,13 +116,16 @@ object PerkGrantService {
      * 发放特质选择机会 (每点一次从剩余的 13 条特质里选一条)。
      * 特质池已经抽完时不再增加机会。
      */
+    internal fun freeTraits(state: PlayerPerkState): Int =
+        (TraitPerks.available(state).size - state.pendingOrder.count { it == ChoiceKind.TRAIT }).coerceAtLeast(0)
+
     fun grantTraitChoices(players: List<ServerPlayer>, count: Int = 1): Boolean {
         if (count <= 0) return false
         var anyGranted = false
 
         for (player in players) {
             val state = PerkStateManager.getOrCreate(player.uuid)
-            val remaining = TraitPerks.available(state).size
+            val remaining = freeTraits(state)
             if (remaining <= 0) {
                 player.sendSystemMessage(
                     Component.translatable("random-perks-bingo.message.trait_pool_empty", count),
@@ -133,7 +137,7 @@ object PerkGrantService {
             if (grant <= 0) continue
 
             repeat(grant) { state.pendingOrder.add(ChoiceKind.TRAIT) }
-            notifyChoices(player)
+            notifyChoices(player, gained = true)
             anyGranted = true
         }
 
@@ -149,13 +153,13 @@ object PerkGrantService {
         var anyGranted = false
         for (player in players) {
             val state = PerkStateManager.getOrCreate(player.uuid)
-            if (TraitPerks.available(state).isNotEmpty()) {
+            if (freeTraits(state) > 0) {
                 state.pendingOrder.add(ChoiceKind.TRAIT)
             }
             // 普通开局机会紧跟在开局特质之后 (按获得顺序)
             if (grantOffer(listOf(player), 1)) anyGranted = true
             else if (state.nextChoiceKind() == ChoiceKind.TRAIT) {
-                notifyChoices(player)
+                notifyChoices(player, gained = true)
                 anyGranted = true
             }
         }
@@ -165,6 +169,7 @@ object PerkGrantService {
     /** 单人发放 (调试命令用) */
     fun grantChoice(player: ServerPlayer, count: Int) {
         val state = PerkStateManager.getOrCreate(player.uuid)
+        val before = state.totalPending
         repeat(count) {
             val offer = PerkRollService.rollOptions(
                 state,
@@ -176,7 +181,7 @@ object PerkGrantService {
                 state.pendingOrder.add(ChoiceKind.PERK)
             }
         }
-        notifyChoices(player)
+        notifyChoices(player, gained = state.totalPending > before)
     }
 
     /** "蔚蓝"特质: 追加一次只有蓝色品质候选的普通选择机会 */
@@ -252,18 +257,19 @@ object PerkGrantService {
     }
 
     /** 把普通词条 + 特质的总待选数同步给客户端 */
-    fun notifyChoices(player: ServerPlayer) {
-        val state = PerkStateManager.getOrCreate(player.uuid)
-        notifyChoicesAvailable(player, state.totalPending)
+    fun notifyChoices(player: ServerPlayer, gained: Boolean = false, invalidate: Boolean = false) {
+        val pending = PerkStateManager.get(player.uuid)?.totalPending ?: 0
+        PerkNetworking.sendNotify(player, pending, invalidate)
+        if (gained && pending > 0) notifyChoicesAvailable(player, pending)
     }
 
     /** 把玩家的词条能力列表同步给其客户端 (矿透渲染/偷窃按键等客户端能力依赖它) */
     fun syncAbilities(player: ServerPlayer) {
-        val state = PerkStateManager.getOrCreate(player.uuid)
+        val state = PerkStateManager.get(player.uuid)
         PerkNetworking.sendAbilitySync(
             player,
-            state.ownedPerks.map { it.id },
-            com.randomperks.game.PerkDownsideSuppression.suppressedFor(state) ?: "",
+            state?.ownedPerks.orEmpty().map { it.id },
+            state?.let { PerkDownsideSuppression.suppressedFor(it) }.orEmpty(),
         )
     }
 
@@ -280,9 +286,6 @@ object PerkGrantService {
     }
 
     private fun notifyChoicesAvailable(player: ServerPlayer, pending: Int) {
-        PerkNetworking.sendNotify(player, pending)
-        if (pending <= 0) return
-
         val state = PerkStateManager.get(player.uuid)
         val key = if (state != null && state.nextChoiceKind() == ChoiceKind.TRAIT) {
             "random-perks-bingo.message.gained_trait_choice"

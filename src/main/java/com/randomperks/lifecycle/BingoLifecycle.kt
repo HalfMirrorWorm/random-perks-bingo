@@ -102,6 +102,7 @@ object BingoLifecycle {
             PerkOrphanCleanup.clean(it)
             // 客户端侧的矿透等能力也立即关掉, 不等到下一局开局再同步
             PerkGrantService.syncAbilities(it)
+            PerkGrantService.notifyChoices(it, invalidate = true)
         }
     }
 

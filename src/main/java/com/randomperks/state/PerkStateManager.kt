@@ -17,6 +17,7 @@ object PerkStateManager {
     /** 开局/结束/重置时清空所有状态 */
     fun resetAll() {
         states.values.forEach { it.reset() }
+        states.clear()
     }
 
     fun forget(uuid: UUID) {

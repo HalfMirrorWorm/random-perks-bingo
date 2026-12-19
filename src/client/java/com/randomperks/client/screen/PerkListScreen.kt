@@ -4,6 +4,7 @@ import net.minecraft.client.input.MouseButtonEvent
 import com.randomperks.client.net.ClientPerkNetworking
 import com.randomperks.network.PerkOptionData
 import com.randomperks.network.PlayerPerkList
+import com.randomperks.network.PerkListS2C
 import com.randomperks.network.LivePerk
 import com.randomperks.network.PerkStatusS2C
 import net.minecraft.client.Minecraft
@@ -19,7 +20,7 @@ import net.minecraft.network.chat.Component
  * 下面复用原来的两列卡片网格, 显示当前选中玩家的词条。
  */
 class PerkListScreen(
-    private val players: List<PlayerPerkList>,
+    private var players: List<PlayerPerkList>,
 ) : Screen(Component.translatable("random-perks-bingo.screen.my_perks")) {
 
     private companion object {
@@ -57,13 +58,24 @@ class PerkListScreen(
     private var ticks = 0
 
     fun updateStatus(status: PerkStatusS2C) {
-        live = status
+        live = live?.mergedWith(status) ?: status
+    }
+
+    fun updatePlayers(packet: PerkListS2C) {
+        val previous = players.getOrNull(selected)?.uuid
+        players = packet.merge(players)
+        selected = players.indexOfFirst { it.uuid == previous }
+        if (selected < 0) scrollOffset = 0
+        if (packet.players.any { it.uuid == selfUuid() }) live = null
+        hovered = -1
+        draggingScrollBar = false
+        init()
     }
 
     override fun tick() {
         super.tick()
-        if (++ticks % 10 == 0 && minecraft.player != null && players.getOrNull(selected)?.uuid == selfUuid()) {
-            ClientPerkNetworking.requestPerkList(statusOnly = true)
+        if (++ticks % 10 == 0 && minecraft.player != null) {
+            ClientPerkNetworking.requestPerkList(updateOnly = true)
         }
     }
 
@@ -95,7 +107,6 @@ class PerkListScreen(
         listWidth = (width - 60).coerceAtMost(MAX_WIDTH)
         listLeft = (width - listWidth) / 2
         cardWidth = (listWidth - COL_GAP) / COLUMNS
-        scrollOffset = 0
 
         // 只有第一次打开 (或选择失效) 时才定位到自己; 窗口 resize 保留当前选择
         if (selected !in players.indices) {
@@ -203,13 +214,13 @@ class PerkListScreen(
         // 标题: 看自己 → "我的词条"; 看别人 → "XXX 的词条"
         val viewingOther = current != null && current.uuid != self
         val title = if (viewingOther) {
-            Component.translatable("random-perks-bingo.screen.player_perks", current!!.name)
+            Component.translatable("random-perks-bingo.screen.player_perks", current.name)
         } else {
             Component.translatable("random-perks-bingo.screen.my_perks")
         }
         val limit = (sortBoxes.last().second[0] - listLeft - 8).coerceAtLeast(24)
         context.text(font, font.fitLabel(title.string, limit), listLeft, 8,
-            if (viewingOther) TeamColorUtil.forPlayer(current!!.uuid) else ScreenStyle.TEXT_NAME)
+            if (viewingOther) TeamColorUtil.forPlayer(current.uuid) else ScreenStyle.TEXT_NAME)
         if (!viewingOther) {
             val summary = Component.translatable("random-perks-bingo.list.pending", ClientPerkNetworking.pendingChoices)
             live?.resonance?.let { summary.append("   ·   ").append(it) }

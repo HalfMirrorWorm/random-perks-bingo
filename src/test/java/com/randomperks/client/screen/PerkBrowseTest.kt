@@ -44,4 +44,21 @@ class PerkBrowseTest {
         assertEquals(-1, hit(140.0, 90.0))
         assertEquals(-1, hit(240.0, 70.0))
     }
+
+    @Test fun `catalog supports pinyin initials and contextual readings`() {
+        for ((name, query) in listOf("连锁挖矿" to "LSWK", "顺风而行" to "shunfengerxing",
+            "手长" to "sc", "弹簧腿" to "tht", "末影补给" to "mybj")) {
+            assertTrue(matchesPerk(query, name, "", ""), name)
+        }
+    }
+
+    @Test fun `catalog distinguishes ownership activation and cleansing`() {
+        assertTrue(CatalogFilter.OWNED.accepts("swift_speed", true, false))
+        assertFalse(CatalogFilter.MISSING.accepts("swift_speed", true, false))
+        assertTrue(CatalogFilter.ACTIVE.accepts("summon_resonance", false, false))
+        assertTrue(CatalogFilter.ACTIVE.accepts("summon_swap", true, true))
+        assertFalse(CatalogFilter.ACTIVE.accepts("swift_speed", true, false))
+        assertTrue(CatalogFilter.CLEANSE.accepts("artisan_nya_axe", false, false))
+        assertFalse(CatalogFilter.CLEANSE.accepts("swift_speed", true, false))
+    }
 }

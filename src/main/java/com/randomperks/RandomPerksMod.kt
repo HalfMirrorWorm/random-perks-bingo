@@ -129,8 +129,12 @@ object RandomPerksMod : ModInitializer {
 
         net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents.LEAVE.register { player ->
             val uuid = player.uuid
+            com.randomperks.state.PerkStateManager.get(uuid)?.let { state ->
+                state.clearViews()
+                if (!state.hasSavedData()) com.randomperks.state.PerkStateManager.forget(uuid)
+            }
             com.randomperks.state.PerkStateManager.all().forEach { state ->
-                if (state.uuid == uuid || state.selection?.target == uuid) state.selection = null
+                if (state.selection?.target == uuid) state.selection = null
             }
         }
 

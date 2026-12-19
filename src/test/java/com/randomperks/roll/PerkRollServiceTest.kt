@@ -1,6 +1,10 @@
 package com.randomperks.roll
 
 import com.randomperks.game.PerkHighRarityOffer
+import com.randomperks.game.PerkOfferService
+import com.randomperks.game.PerkOfferService.Repair
+import com.randomperks.game.PerkGrantService
+import com.randomperks.perk.content.TraitPerks
 import com.randomperks.game.PerkStreakBonus
 import com.randomperks.perk.PerkArchetype
 import com.randomperks.perk.PerkDefinition
@@ -428,5 +432,87 @@ class PerkRollServiceTest {
         }
         val optionsB = PerkRollService.rollOptions(b, 3, Random(1))
         assertEquals(3, optionsB.size)
+    }
+
+    @Test fun `replay acquiring all three options leaves a fresh playable offer`() {
+        val state = newState()
+        state.enqueue(BlueA, BlueB, BlueC)
+        state.ownedPerks.addAll(listOf(BlueA, BlueB, BlueC))
+        assertEquals(Repair.REPLACED, PerkOfferService.repairHead(state))
+        assertEquals(setOf(BlueD.id, PurpleA.id, GoldA.id), state.currentOffer()!!.toSet())
+        val repaired = state.currentOffer()
+        assertEquals(Repair.UNCHANGED, PerkOfferService.repairHead(state))
+        assertEquals(repaired, state.currentOffer())
+        assertEquals(1, state.pendingChoices)
+    }
+
+    @Test fun `a taken mythic cannot be replaced by a reserved offer`() {
+        PerkRegistry.register(SwiftMythic)
+        val owner = PerkStateManager.getOrCreate(UUID.randomUUID())
+        try {
+            owner.ownedPerks.add(SwiftMythic)
+            val state = newState()
+            state.enqueue(BlueA, SwiftMythic, BlueB)
+            state.enqueue(BlueC, BlueD, PurpleA)
+            val token = state.openMenu(ChoiceKind.PERK, state.currentOffer()!!)
+            assertEquals(Repair.REPLACED, PerkOfferService.repairHead(state))
+            assertEquals(listOf(BlueA.id, GoldA.id, BlueB.id), state.currentOffer())
+            assertEquals(listOf(BlueC.id, BlueD.id, PurpleA.id), state.pendingOffers.last())
+            assertTrue(!state.accepts(token, ChoiceKind.PERK, BlueA.id))
+        } finally {
+            PerkStateManager.forget(owner.uuid)
+        }
+    }
+
+    @Test fun `empty pool removes only invalid cards and never reports a replacement`() {
+        val state = newState()
+        state.enqueue(BlueA, BlueB, BlueC)
+        state.enqueue(BlueD, PurpleA, GoldA)
+        state.ownedPerks.addAll(listOf(BlueA, BlueB))
+        assertEquals(Repair.REDUCED, PerkOfferService.repairHead(state))
+        assertEquals(listOf(BlueC.id), state.currentOffer())
+        state.ownedPerks.add(BlueC)
+        assertEquals(Repair.EMPTY, PerkOfferService.repairHead(state))
+        state.consumeOffer()
+        assertEquals(Repair.UNCHANGED, PerkOfferService.repairHead(state))
+        assertEquals(1, state.pendingChoices)
+    }
+
+    @Test fun `repair respects blue high and exclusion filters`() {
+        val state = newState()
+        state.enqueue(BlueA, BlueB, BlueC, kind = OfferKind.BLUE)
+        PerkExclusion.set(state, PerkArchetype.SWIFT)
+        assertEquals(Repair.REPLACED, PerkOfferService.repairHead(state))
+        assertEquals(listOf(BlueD.id, BlueB.id, BlueC.id), state.currentOffer())
+        state.consumeOffer()
+        state.enqueue(BlueB)
+        PerkHighRarityOffer.markCurrent(state)
+        assertEquals(Repair.REPLACED, PerkOfferService.repairHead(state))
+        assertEquals(listOf(GoldA.id), state.currentOffer())
+    }
+
+    @Test fun `trait capacity subtracts only queued traits`() {
+        val state = newState()
+        state.ownedPerks.addAll(TraitPerks.ALL.dropLast(1))
+        state.enqueue(BlueA)
+        assertEquals(1, PerkGrantService.freeTraits(state))
+        state.pendingOrder.add(ChoiceKind.TRAIT)
+        assertEquals(0, PerkGrantService.freeTraits(state))
+        state.pendingOrder.add(ChoiceKind.TRAIT)
+        assertEquals(0, PerkGrantService.freeTraits(state))
+    }
+
+    @Test fun `reset forgets historical players but pending only states survive saves`() {
+        val state = PerkStateManager.getOrCreate(UUID.randomUUID())
+        assertTrue(!state.hasSavedData())
+        state.pendingOrder.add(ChoiceKind.TRAIT)
+        assertTrue(state.hasSavedData())
+        state.consumeTraitChoice()
+        assertTrue(!state.hasSavedData())
+        state.memory["applied_perks"] = "summon_swap"
+        assertTrue(state.hasSavedData())
+        PerkStateManager.resetAll()
+        assertTrue(!state.hasSavedData())
+        assertTrue(PerkStateManager.all().isEmpty())
     }
 }

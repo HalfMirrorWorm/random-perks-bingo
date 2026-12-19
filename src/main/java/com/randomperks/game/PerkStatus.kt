@@ -5,8 +5,11 @@ import com.randomperks.network.LivePerk
 import com.randomperks.network.PerkStatusS2C
 import com.randomperks.perk.PerkArchetype
 import com.randomperks.perk.PerkDefinition
+import com.randomperks.perk.PerkRarity
 import com.randomperks.perk.content.ArtisanPerks
 import com.randomperks.perk.content.DelverPerks
+import com.randomperks.perk.content.HunterPerks
+import com.randomperks.perk.content.TraitPerks
 import com.randomperks.roll.PerkExclusion
 import com.randomperks.roll.PerkRollBias
 import com.randomperks.state.PerkStateManager
@@ -52,6 +55,9 @@ internal object PerkStatus {
         val entries = state.ownedPerks.associate { perk ->
             val available = perk.canActivate(state) && !(perk.id == SwapService.PERK_ID && SwapService.isCountingDown(player)) &&
                 !(perk.id == SoulOutService.PERK_ID && SoulOutService.isSoul(player))
+            if (available) {
+                traitAction(player, state, perk)?.let { return@associate perk.id to it }
+            }
             val label = describe(player, state, perk, now, available, link, counts.getValue(perk.archetype) - 1)
             val status = if (PerkDownsideSuppression.isSuppressed(state, perk.id)) {
                 text("cleansed").append(" · ").append(label)
@@ -59,6 +65,31 @@ internal object PerkStatus {
             perk.id to LivePerk(status, available, state.usesRemaining(perk))
         }
         return PerkStatusS2C(entries, link)
+    }
+
+    /** 提示和点击资格用同一次查询，避免高亮当前不能使用的特质。 */
+    private fun traitAction(player: ServerPlayer, state: PlayerPerkState, perk: PerkDefinition): LivePerk? {
+        fun action(label: Component, enabled: Boolean) = LivePerk(label, enabled, state.usesRemaining(perk))
+        return when (perk) {
+            TraitPerks.Cleanse -> {
+                val count = PerkDownsideSuppression.eligibleOwned(state).size
+                action(text("cleanse_options", count), count > 0)
+            }
+            TraitPerks.ChoiceTransfer -> {
+                val needed = TraitPerks.ChoiceTransfer.TRANSFER_COUNT
+                when {
+                    state.pendingOffers.size < needed -> action(text("transfer", state.pendingOffers.size, needed), false)
+                    TraitPerks.ChoiceTransfer.candidates(player).isEmpty() -> action(text("no_team"), false)
+                    else -> action(text("ready"), true)
+                }
+            }
+            TraitPerks.Transmute -> {
+                val count = state.ownedPerks.count { it.rarity == PerkRarity.BLUE }
+                if (count > 0 && TraitPerks.Transmute.purpleCandidates(state).isEmpty()) action(text("no_purple"), false)
+                else action(text("transmute", count), count > 0)
+            }
+            else -> null
+        }
     }
 
     private fun describe(
@@ -130,7 +161,15 @@ internal object PerkStatus {
                 else text(if (available) "ready" else "spent")
             "mythic_creative_flash" -> timer(CreativeFlashService.deadline(player.uuid))
             "seeker_lay_flat" -> timer(LayFlatService.deadline(player.uuid))
-            "mythic_doomsday" -> timer(memory["doomsday_remaining"]?.toLongOrNull()?.plus(now))
+            "mythic_doomsday" -> memory["doomsday_remaining"]?.toLongOrNull()?.takeIf { it > 0 }?.let {
+                text("doomsday", clock(it), PerkBoostQuery.dropsLeft(state), PerkBoostQuery.DOOMSDAY_KILL_LIMIT)
+            } ?: text("ended")
+            "hunter_marked_prey" -> HunterPerks.MarkedPrey.trackedTarget(player, state)?.let { target ->
+                if (target.level() !== player.level()) text("prey_far", target.name)
+                else text(if (HunterPerks.MarkedPrey.boosted(player)) "prey_boost" else "prey",
+                    target.name, player.position().distanceTo(target.position()).toInt())
+            } ?: text("no_prey")
+            "artisan_shared_fortune" -> text("sharing", SharedFortuneService.recipientCount(player))
             "artisan_revive_armor" -> text(if (memory["revive_armor_used"] == "1") "spent" else "ready")
             "artisan_nya_axe" -> text(if (NyaAxeService.hasUsed(player)) "spent" else "granted")
             "swift_life_bucket", "swift_escape_plan", "hunter_vampire", "hunter_predator",
@@ -146,7 +185,12 @@ internal object PerkStatus {
             "trait_03" -> text("charges", PerkRefreshCharges.charges(state))
             "trait_04" -> PerkDownsideSuppression.suppressedFor(state)?.let {
                 Component.translatable("random-perks-bingo.perk.$it.name")
-            } ?: text("choose")
+            } ?: text("spent")
+            "trait_06" -> text(when {
+                PerkHighRarityOffer.isNextPending(state) -> "next_high"
+                PerkHighRarityOffer.isCurrentHigh(state) -> "current_high"
+                else -> "spent"
+            })
             "trait_09" -> text(if (memory["counter_negative_perk"] == "1") "ready" else "spent")
             "trait_12" -> archetype(PerkStreakBonus.archetype(state))?.let {
                 it.append(" · ").append(if (PerkStreakBonus.isPending(state) || PerkStreakBonus.isCurrent(state))

@@ -64,7 +64,7 @@ object RandomPerksClient : ClientModInitializer {
                 tick++
                 when (tick) {
                     100 -> {
-                        client.gui.setScreen(PerkChoiceScreen(choiceOptions))
+                        client.gui.setScreen(PerkChoiceScreen(choiceOptions, 0, java.util.UUID.randomUUID()))
                         logger.info("[RandomPerks] UI self-test: perk choice screen opened")
                     }
                     160 -> {

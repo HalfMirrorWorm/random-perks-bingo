@@ -92,7 +92,72 @@ class SelectionPacketTest {
         val decoded = roundTrip(PerkStatusS2C.CODEC, packet)
         assertEquals("Alex", decoded.resonance?.string)
         assertEquals(live, decoded.entries["swift_dash"])
-        assertTrue(roundTrip(PerkListRequestC2S.CODEC, PerkListRequestC2S(true)).statusOnly)
-        assertFalse(roundTrip(PerkListRequestC2S.CODEC, PerkListRequestC2S()).statusOnly)
+        assertTrue(roundTrip(PerkListRequestC2S.CODEC, PerkListRequestC2S(true)).updateOnly)
+        assertFalse(roundTrip(PerkListRequestC2S.CODEC, PerkListRequestC2S()).updateOnly)
+    }
+
+    @Test fun `stale clicks cannot consume a refreshed or rewound choice`() {
+        val state = PlayerPerkState(token)
+        val kind = com.randomperks.state.ChoiceKind.PERK
+        state.pendingOrder.add(kind)
+        state.pendingOffers.add(listOf("a", "b"))
+        val first = state.openMenu(kind, state.currentOffer()!!)
+        assertTrue(state.accepts(first, kind, "b"))
+        assertFalse(state.accepts(first, kind, "unknown"))
+        assertFalse(state.accepts(first, com.randomperks.state.ChoiceKind.TRAIT, "a"))
+        state.pendingOffers[0] = listOf("c", "b")
+        assertFalse(state.accepts(first, kind))
+        val fresh = state.openMenu(kind, state.currentOffer()!!)
+        assertFalse(state.accepts(first, kind, "b"))
+        assertTrue(state.accepts(fresh, kind, "c"))
+        state.reset()
+        state.pendingOrder.add(kind)
+        state.pendingOffers.add(listOf("c", "b"))
+        assertFalse(state.accepts(fresh, kind, "c"))
+    }
+
+    @Test fun `normal and trait menus carry distinct reply ids`() {
+        val option = PerkOptionData("a", 0, 1, stack)
+        val normal = roundTrip(PerkOfferS2C.CODEC, PerkOfferS2C(listOf(option), 3, token))
+        assertEquals(token, normal.token)
+        assertEquals(3, normal.refreshCharges)
+        val reply = roundTrip(PerkPickC2S.CODEC, PerkPickC2S(normal.token, normal.options.single().id))
+        assertEquals("a", reply.perkId)
+        assertEquals(token, reply.token)
+        assertEquals(token, roundTrip(PerkRefreshC2S.CODEC, PerkRefreshC2S(token)).token)
+        val trait = roundTrip(TraitOfferS2C.CODEC, TraitOfferS2C(listOf(option), token))
+        val pick = roundTrip(TraitPickC2S.CODEC, TraitPickC2S(trait.token, trait.options.single().id))
+        assertEquals(token, pick.token)
+        assertEquals("a", pick.perkId)
+    }
+
+    @Test fun `rewind notifications reset open menus and restore the pending count even at zero`() {
+        for (count in listOf(0, 3)) {
+            val notify = roundTrip(PerkNotifyS2C.CODEC, PerkNotifyS2C(count, true))
+            assertEquals(count, notify.pendingCount)
+            assertTrue(notify.invalidate)
+        }
+        val roster = roundTrip(PerkListS2C.CODEC, PerkListS2C(3, listOf(PlayerPerkList(token, "a", emptyList())), ListMode.REPLACE))
+        assertEquals(ListMode.REPLACE, roster.mode)
+        val unchanged = PlayerPerkList(UUID.randomUUID(), "other", emptyList())
+        val renamed = roster.players.single().copy(name = "b")
+        val patch = roundTrip(PerkListS2C.CODEC, PerkListS2C(3, listOf(renamed), ListMode.PATCH))
+        assertEquals(listOf(unchanged, renamed), patch.merge(listOf(unchanged) + roster.players))
+        assertEquals(roster.players, roster.merge(listOf(unchanged)))
+        assertEquals(token, roster.players.single().uuid)
+    }
+
+    @Test fun `delta updates preserve stable entries and can explicitly clear a link`() {
+        val a = LivePerk(Component.literal("ready"), true, 2)
+        val b = LivePerk(Component.literal("wait"), false, 1)
+        val before = PerkStatusS2C(mapOf("a" to a, "b" to b), Component.literal("Alex"))
+        assertNull(before.changesSince(before))
+        val after = PerkStatusS2C(mapOf("a" to b, "b" to b), null)
+        val delta = roundTrip(PerkStatusS2C.CODEC, after.changesSince(before)!!)
+        assertEquals(setOf("a"), delta.entries.keys)
+        val merged = before.mergedWith(delta)
+        assertEquals(after.entries, merged.entries)
+        assertNull(merged.resonance)
+        assertNotNull(PerkStatusS2C(after.entries, Component.literal("Alex")).changesSince(after))
     }
 }

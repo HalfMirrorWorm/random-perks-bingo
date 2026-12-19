@@ -355,10 +355,13 @@ object PerkBoostQuery {
     }
 
     /** "天启日"最多对几次击杀生效 */
-    private const val DOOMSDAY_KILL_LIMIT = 4
+    internal const val DOOMSDAY_KILL_LIMIT = 4
 
     /** 已生效次数记在 state.memory 里, 随对局重置 */
     private const val DOOMSDAY_KILL_KEY = "doomsday_kills"
+
+    internal fun dropsLeft(state: com.randomperks.state.PlayerPerkState) =
+        (DOOMSDAY_KILL_LIMIT - (state.memory[DOOMSDAY_KILL_KEY]?.toIntOrNull() ?: 0)).coerceIn(0, DOOMSDAY_KILL_LIMIT)
 
     /**
      * 记一次由"天启日"触发的强制掉落。
@@ -370,6 +373,7 @@ object PerkBoostQuery {
         val used = state.memory[DOOMSDAY_KILL_KEY]?.toIntOrNull() ?: 0
         if (used >= DOOMSDAY_KILL_LIMIT) return false
         state.memory[DOOMSDAY_KILL_KEY] = (used + 1).toString()
+        com.randomperks.recap.RecapService.recordTrigger(killer, "mythic_doomsday")
         return true
     }
 

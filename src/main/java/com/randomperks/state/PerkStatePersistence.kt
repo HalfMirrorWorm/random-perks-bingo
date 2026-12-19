@@ -150,6 +150,7 @@ object PerkStatePersistence {
 
         val players = ListTag()
         for (state in PerkStateManager.all()) {
+            if (!state.hasSavedData()) continue
             val entry = CompoundTag()
             entry.putString("uuid", state.uuid.toString())
 
@@ -353,6 +354,7 @@ object PerkStatePersistence {
             }
             state.rebaseTimers(savedAtTick, server.tickCount)
 
+            if (!state.hasSavedData()) PerkStateManager.forget(uuid)
             if (state.ownedPerks.isNotEmpty() || state.pendingOrder.isNotEmpty()) {
                 pendingApply.add(uuid)
             }
@@ -369,9 +371,7 @@ object PerkStatePersistence {
     /**
      * 重挂词条效果。
      *
-     * 需要补跑的原因: 属性修饰符分"临时/持久"两种, 词条用的都是**临时**修饰符,
-     * 它们不会写进玩家存档, 重启后自然消失; 而永久状态效果是写进存档的, 但为了让
-     * "顺风而行"之类的联动重新按当前词条列表结算, 也一并跑一次 onPerkListChanged。
+     * 永久修饰符由玩家存档恢复。重挂时同 ID 覆盖，并重算临时属性与流派联动。
      */
     private fun applyPerks(player: ServerPlayer) {
         val state = PerkStateManager.get(player.uuid) ?: return

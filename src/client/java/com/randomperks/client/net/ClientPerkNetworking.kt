@@ -29,6 +29,7 @@ import com.randomperks.network.PerkCatalogRequestC2S
 import com.randomperks.network.PerkCatalogS2C
 import com.randomperks.network.PerkListRequestC2S
 import com.randomperks.network.PerkListS2C
+import com.randomperks.network.ListMode
 import com.randomperks.network.PerkNotifyS2C
 import com.randomperks.network.PerkOfferS2C
 import com.randomperks.network.PerkOptionData
@@ -77,6 +78,7 @@ import java.util.concurrent.CompletableFuture
  * 客户端网络处理与状态。
  */
 object ClientPerkNetworking {
+    private val recapJson = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
 
     /** 当前待选机会数 (由服务端同步) */
     var pendingChoices: Int = 0
@@ -96,10 +98,10 @@ object ClientPerkNetworking {
         ClientPlayNetworking.registerGlobalReceiver(PerkNotifyS2C.ID) { payload, context ->
             context.client().execute {
                 pendingChoices = payload.pendingCount
-                if (payload.pendingCount > 0) {
-                    context.client().player?.sendSystemMessage(
-                        Component.translatable("random-perks-bingo.message.choices_available", payload.pendingCount),
-                    )
+                if (payload.invalidate) {
+                    currentOptions = null
+                    val gui = context.client().gui
+                    if (gui.screen() is PerkChoiceScreen || gui.screen() is TraitChoiceScreen) gui.setScreen(null)
                 }
             }
         }
@@ -107,13 +109,13 @@ object ClientPerkNetworking {
         ClientPlayNetworking.registerGlobalReceiver(PerkOfferS2C.ID) { payload, context ->
             context.client().execute {
                 currentOptions = payload.options
-                context.client().gui.setScreen(PerkChoiceScreen(payload.options, payload.refreshCharges))
+                context.client().gui.setScreen(PerkChoiceScreen(payload.options, payload.refreshCharges, payload.token))
             }
         }
 
         ClientPlayNetworking.registerGlobalReceiver(TraitOfferS2C.ID) { payload, context ->
             context.client().execute {
-                context.client().gui.setScreen(TraitChoiceScreen(payload.options))
+                context.client().gui.setScreen(TraitChoiceScreen(payload.options, payload.token))
             }
         }
 
@@ -150,7 +152,9 @@ object ClientPerkNetworking {
         ClientPlayNetworking.registerGlobalReceiver(PerkListS2C.ID) { payload, context ->
             context.client().execute {
                 pendingChoices = payload.pendingCount
-                context.client().gui.setScreen(PerkListScreen(payload.players))
+                val gui = context.client().gui
+                if (payload.mode == ListMode.OPEN) gui.setScreen(PerkListScreen(payload.players))
+                else (gui.screen() as? PerkListScreen)?.updatePlayers(payload)
             }
         }
 
@@ -184,7 +188,7 @@ object ClientPerkNetworking {
                 if (payload.active) {
                     SoulCameraClient.start()
                     // 灵魂状态下"有界面时不能移动": 如果还停在词条列表, 自动关掉,
-                    // 否则 60 秒会白白流失 (与其他贮藏词条点击后立即进入使用流程一致)
+                    // 否则灵魂时间会白白流失 (与其他贮藏词条点击后立即进入使用流程一致)
                     if (context.client().gui.screen() is PerkListScreen) {
                         context.client().gui.setScreen(null)
                     }
@@ -197,8 +201,7 @@ object ClientPerkNetworking {
         // 上局回顾: 大厅菜单里的按钮触发, 服务端把整包数据发过来
         ClientPlayNetworking.registerGlobalReceiver(RecapOpenS2C.ID) { payload, context ->
             val data = runCatching {
-                kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
-                    .decodeFromString(RecapData.serializer(), payload.json)
+                recapJson.decodeFromString(RecapData.serializer(), payload.json)
             }.getOrNull() ?: RecapData()
             context.client().execute {
                 context.client().gui.setScreen(LastGameRecapScreen(data))
@@ -339,9 +342,9 @@ object ClientPerkNetworking {
     }
 
     /** 请求已获得词条列表 */
-    fun requestPerkList(statusOnly: Boolean = false) {
+    fun requestPerkList(updateOnly: Boolean = false) {
         if (!ClientPlayNetworking.canSend(PerkListRequestC2S.ID)) return
-        ClientPlayNetworking.send(PerkListRequestC2S(statusOnly))
+        ClientPlayNetworking.send(PerkListRequestC2S(updateOnly))
     }
 
     /** 请求词条百科 */
@@ -381,22 +384,22 @@ object ClientPerkNetworking {
     }
 
     /** 提交选择 */
-    fun pick(index: Int) {
+    fun pick(token: UUID, perkId: String) {
         currentOptions = null
         if (!ClientPlayNetworking.canSend(PerkPickC2S.ID)) return
-        ClientPlayNetworking.send(PerkPickC2S(index))
+        ClientPlayNetworking.send(PerkPickC2S(token, perkId))
     }
 
     /** 提交一个特质选择 (按 id) */
-    fun pickTrait(perkId: String) {
+    fun pickTrait(token: UUID, perkId: String) {
         if (!ClientPlayNetworking.canSend(TraitPickC2S.ID)) return
-        ClientPlayNetworking.send(TraitPickC2S(perkId))
+        ClientPlayNetworking.send(TraitPickC2S(token, perkId))
     }
 
     /** 使用一次词条刷新机会 */
-    fun refreshOffer() {
+    fun refreshOffer(token: UUID) {
         if (!ClientPlayNetworking.canSend(PerkRefreshC2S.ID)) return
-        ClientPlayNetworking.send(PerkRefreshC2S())
+        ClientPlayNetworking.send(PerkRefreshC2S(token))
     }
 
     /** 提交流派选择 (purpose 区分"专精"与"专研") */

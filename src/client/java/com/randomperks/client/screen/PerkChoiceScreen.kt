@@ -14,7 +14,8 @@ import net.minecraft.util.FormattedCharSequence
  */
 class PerkChoiceScreen(
     private val options: List<PerkOptionData>,
-    private val refreshCharges: Int = 0,
+    private val refreshCharges: Int,
+    private val token: java.util.UUID,
 ) : Screen(Component.translatable("random-perks-bingo.screen.choose_perk")) {
 
     private companion object {
@@ -158,7 +159,7 @@ class PerkChoiceScreen(
         val button = event.button()
 
         if (button == 1 && layout.overRefresh(mouseX, mouseY)) {
-            ClientPerkNetworking.refreshOffer()
+            ClientPerkNetworking.refreshOffer(token)
             // 立刻关掉旧界面, 等服务端的新候选重新打开; 避免旧卡牌在新候选到达前被点击
             onClose()
             return true
@@ -166,7 +167,7 @@ class PerkChoiceScreen(
 
         val index = layout.cardAt(mouseX, mouseY)
         if (button == 1 && index in options.indices) {
-            ClientPerkNetworking.pick(index)
+            ClientPerkNetworking.pick(token, options[index].id)
             onClose()
             return true
         }

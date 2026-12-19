@@ -18,7 +18,7 @@ object PerkApplicationHistory {
     /** 记录一次"他人对我施加词条"; 自己对自己不记 */
     fun record(target: ServerPlayer, perkId: String, source: ServerPlayer?) {
         if (source == null || source.uuid == target.uuid) return
-        val state = PerkStateManager.get(target.uuid) ?: return
+        val state = PerkStateManager.getOrCreate(target.uuid)
         val current = appliedPerks(state)
         if (perkId in current) return
         state.memory[KEY] = (current + perkId).joinToString(SEPARATOR)

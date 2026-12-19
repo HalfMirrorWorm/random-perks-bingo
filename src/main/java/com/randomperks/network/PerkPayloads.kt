@@ -50,12 +50,12 @@ private fun readCards(buf: RegistryFriendlyByteBuf): List<PerkOptionData> {
 }
 
 /** S2C: 通知玩家当前待选机会数量 (用于提示与 HUD 角标) */
-class PerkNotifyS2C(val pendingCount: Int) : CustomPacketPayload {
+class PerkNotifyS2C(val pendingCount: Int, val invalidate: Boolean) : CustomPacketPayload {
     companion object {
         val ID = CustomPacketPayload.Type<PerkNotifyS2C>(Identifier.fromNamespaceAndPath("random-perks-bingo", "perk_notify"))
         val CODEC: StreamCodec<RegistryFriendlyByteBuf, PerkNotifyS2C> = StreamCodec.ofMember(
-            { value, buf -> buf.writeVarInt(value.pendingCount) },
-            { buf -> PerkNotifyS2C(buf.readVarInt()) },
+            { value, buf -> buf.writeVarInt(value.pendingCount); buf.writeBoolean(value.invalidate) },
+            { buf -> PerkNotifyS2C(buf.readVarInt(), buf.readBoolean()) },
         )
     }
 
@@ -65,7 +65,8 @@ class PerkNotifyS2C(val pendingCount: Int) : CustomPacketPayload {
 /** S2C: 下发一次三选一的候选项 (附带剩余刷新次数) */
 class PerkOfferS2C(
     val options: List<PerkOptionData>,
-    val refreshCharges: Int = 0,
+    val refreshCharges: Int,
+    val token: UUID,
 ) : CustomPacketPayload {
     companion object {
         val ID = CustomPacketPayload.Type<PerkOfferS2C>(Identifier.fromNamespaceAndPath("random-perks-bingo", "perk_offer"))
@@ -73,8 +74,9 @@ class PerkOfferS2C(
             { value, buf ->
                 writeCards(buf, value.options)
                 buf.writeVarInt(value.refreshCharges)
+                buf.writeUUID(value.token)
             },
-            { buf -> PerkOfferS2C(readCards(buf), buf.readVarInt()) },
+            { buf -> PerkOfferS2C(readCards(buf), buf.readVarInt(), buf.readUUID()) },
         )
     }
 
@@ -82,12 +84,12 @@ class PerkOfferS2C(
 }
 
 /** C2S: 使用一次"刷新"机会, 重新抽取当前三选一 */
-class PerkRefreshC2S : CustomPacketPayload {
+class PerkRefreshC2S(val token: UUID) : CustomPacketPayload {
     companion object {
         val ID = CustomPacketPayload.Type<PerkRefreshC2S>(Identifier.fromNamespaceAndPath("random-perks-bingo", "perk_refresh"))
         val CODEC: StreamCodec<RegistryFriendlyByteBuf, PerkRefreshC2S> = StreamCodec.ofMember(
-            { _, _ -> },
-            { _ -> PerkRefreshC2S() },
+            { value, buf -> buf.writeUUID(value.token) },
+            { buf -> PerkRefreshC2S(buf.readUUID()) },
         )
     }
 
@@ -107,13 +109,13 @@ class PerkRequestC2S : CustomPacketPayload {
     override fun type() = ID
 }
 
-/** C2S: 玩家选择了第 index 个候选项 */
-class PerkPickC2S(val index: Int) : CustomPacketPayload {
+/** C2S: 按本次菜单标识和词条 ID 提交 */
+class PerkPickC2S(val token: UUID, val perkId: String) : CustomPacketPayload {
     companion object {
         val ID = CustomPacketPayload.Type<PerkPickC2S>(Identifier.fromNamespaceAndPath("random-perks-bingo", "perk_pick"))
         val CODEC: StreamCodec<RegistryFriendlyByteBuf, PerkPickC2S> = StreamCodec.ofMember(
-            { value, buf -> buf.writeVarInt(value.index) },
-            { buf -> PerkPickC2S(buf.readVarInt()) },
+            { value, buf -> buf.writeUUID(value.token); buf.writeUtf(value.perkId) },
+            { buf -> PerkPickC2S(buf.readUUID(), buf.readUtf()) },
         )
     }
 
@@ -121,12 +123,12 @@ class PerkPickC2S(val index: Int) : CustomPacketPayload {
 }
 
 /** S2C: 下发一次特质选择的候选 (从剩余特质里挑一条) */
-class TraitOfferS2C(val options: List<PerkOptionData>) : CustomPacketPayload {
+class TraitOfferS2C(val options: List<PerkOptionData>, val token: UUID) : CustomPacketPayload {
     companion object {
         val ID = CustomPacketPayload.Type<TraitOfferS2C>(Identifier.fromNamespaceAndPath("random-perks-bingo", "trait_offer"))
         val CODEC: StreamCodec<RegistryFriendlyByteBuf, TraitOfferS2C> = StreamCodec.ofMember(
-            { value, buf -> writeCards(buf, value.options) },
-            { buf -> TraitOfferS2C(readCards(buf)) },
+            { value, buf -> writeCards(buf, value.options); buf.writeUUID(value.token) },
+            { buf -> TraitOfferS2C(readCards(buf), buf.readUUID()) },
         )
     }
 
@@ -134,12 +136,12 @@ class TraitOfferS2C(val options: List<PerkOptionData>) : CustomPacketPayload {
 }
 
 /** C2S: 玩家选择了一个特质 (按 id, 避免界面顺序变化导致错位) */
-class TraitPickC2S(val perkId: String) : CustomPacketPayload {
+class TraitPickC2S(val token: UUID, val perkId: String) : CustomPacketPayload {
     companion object {
         val ID = CustomPacketPayload.Type<TraitPickC2S>(Identifier.fromNamespaceAndPath("random-perks-bingo", "trait_pick"))
         val CODEC: StreamCodec<RegistryFriendlyByteBuf, TraitPickC2S> = StreamCodec.ofMember(
-            { value, buf -> buf.writeUtf(value.perkId) },
-            { buf -> TraitPickC2S(buf.readUtf()) },
+            { value, buf -> buf.writeUUID(value.token); buf.writeUtf(value.perkId) },
+            { buf -> TraitPickC2S(buf.readUUID(), buf.readUtf()) },
         )
     }
 
@@ -228,11 +230,11 @@ class TransmutePickC2S(val perkId: String) : CustomPacketPayload {
 }
 
 /** C2S: 玩家请求查看已获得的词条列表 */
-class PerkListRequestC2S(val statusOnly: Boolean = false) : CustomPacketPayload {
+class PerkListRequestC2S(val updateOnly: Boolean = false) : CustomPacketPayload {
     companion object {
         val ID = CustomPacketPayload.Type<PerkListRequestC2S>(Identifier.fromNamespaceAndPath("random-perks-bingo", "perk_list_request"))
         val CODEC: StreamCodec<RegistryFriendlyByteBuf, PerkListRequestC2S> = StreamCodec.ofMember(
-            { packet, buf -> buf.writeBoolean(packet.statusOnly) },
+            { packet, buf -> buf.writeBoolean(packet.updateOnly) },
             { buf -> PerkListRequestC2S(buf.readBoolean()) },
         )
     }
@@ -310,21 +312,31 @@ private fun readPlayerLists(buf: RegistryFriendlyByteBuf): List<PlayerPerkList> 
     return result
 }
 
-/** S2C: 下发**所有在线玩家**的词条列表 (附请求者自己的待选数) */
+/** 首次打开或成员变化时发送完整列表，其他时候只发送卡片有变动的玩家。 */
+enum class ListMode { OPEN, REPLACE, PATCH }
+
 class PerkListS2C(
     val pendingCount: Int,
     val players: List<PlayerPerkList>,
+    val mode: ListMode,
 ) : CustomPacketPayload {
+    fun merge(previous: List<PlayerPerkList>): List<PlayerPerkList> {
+        if (mode != ListMode.PATCH) return players
+        val changed = players.associateBy { it.uuid }
+        return previous.map { changed[it.uuid] ?: it }
+    }
+
     companion object {
         val ID = CustomPacketPayload.Type<PerkListS2C>(Identifier.fromNamespaceAndPath("random-perks-bingo", "perk_list"))
         val CODEC: StreamCodec<RegistryFriendlyByteBuf, PerkListS2C> = StreamCodec.ofMember(
             { value, buf ->
                 buf.writeVarInt(value.pendingCount)
                 writePlayerLists(buf, value.players)
+                buf.writeEnum(value.mode)
             },
             { buf ->
                 val pending = buf.readVarInt()
-                PerkListS2C(pending, readPlayerLists(buf))
+                PerkListS2C(pending, readPlayerLists(buf), buf.readEnum(ListMode::class.java))
             },
         )
     }

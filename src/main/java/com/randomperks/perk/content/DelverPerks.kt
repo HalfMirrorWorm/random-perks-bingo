@@ -332,11 +332,13 @@ object DelverPerks {
             val prize = LOOT_POOL[ctx.player.random.nextInt(LOOT_POOL.size)]
             // 与方块掉落共用"额外一份"判定: 命中矿脉嗅觉/老矿工时奖品也复制一份
             val copies = if (PerkBoostQuery.isExtraDropDoubled(ctx.player, decisionPos)) 2 else 1
+            var dropped = false
             repeat(copies) {
                 val entity = ItemEntity(world, spawnPos.x + 0.5, spawnPos.y + 0.5, spawnPos.z + 0.5, ItemStack(prize))
                 entity.setDefaultPickUpDelay()
-                world.addFreshEntity(entity)
+                if (world.addFreshEntity(entity)) dropped = true
             }
+            if (dropped) RecapService.recordTrigger(ctx.player, id)
         }
     }
 
@@ -411,6 +413,7 @@ object DelverPerks {
             val doubled = PerkBoostQuery.isExtraDropDoubled(player, pos)
             val dropCopies = if (doubled) 2 else 1
 
+            var triggered = false
             val broken = blockState.block
             for (a in -1..1) {
                 for (b in -1..1) {
@@ -426,6 +429,10 @@ object DelverPerks {
 
                     // 只移除方块, 掉落统一按主方块的结算结果处理
                     if (!world.destroyBlock(target, false, player)) continue
+                    if (!triggered) {
+                        RecapService.recordTrigger(player, id)
+                        triggered = true
+                    }
                     // 额外方块各自触发一次幸运矿工抽奖; 透视/额外掉落判定仍共用主方块的 (tick, pos)
                     LuckyDigger.rollPrize(ctx, targetState, target, pos)
                     // 创造模式不掉落 (与原版一致); 透视抑制时整批不掉落
@@ -495,6 +502,7 @@ object DelverPerks {
                             if (tool.isEmpty) return                                 // 挖断了就停
                             // 只移除方块, 不在这里生成掉落 —— 掉落统一在下面按主矿石的结算结果处理
                             if (!world.destroyBlock(next, false, player)) continue
+                            if (broken == 0) RecapService.recordTrigger(player, id)
                             // 连锁挖掉的矿石也要给"贪吃蛇"加层 (这些方块不走 PlayerBlockBreakEvents)
                             GluttonousSnake.recordOreBreak(ctx)
                             // 额外矿石各自触发一次幸运矿工抽奖; 透视/额外掉落判定仍共用主矿石的 (tick, pos)

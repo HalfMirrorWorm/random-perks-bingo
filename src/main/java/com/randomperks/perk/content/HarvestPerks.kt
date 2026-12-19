@@ -227,6 +227,7 @@ object HarvestPerks {
                     if (tool.isEmpty) return
 
                     if (!world.destroyBlock(next, false, player)) continue
+                    if (broken == 0) RecapService.recordTrigger(player, id)
                     if (!player.isCreative) {
                         // 额外原木的掉落统一生成在主原木位置, 与主掉落堆在一起
                         PerkEffects.spawnBlockDrops(player, world, pos, nextState)

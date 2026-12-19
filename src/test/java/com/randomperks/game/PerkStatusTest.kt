@@ -64,4 +64,14 @@ class PerkStatusTest {
         assertEquals(30, PerkBoostQuery.tailwindPercent(4))
         assertEquals(0.24f, PerkBoostQuery.veinChance(2), 0.00001f)
     }
+
+    @Test
+    fun `doomsday shows remaining drops separately from its duration`() {
+        val state = PlayerPerkState(java.util.UUID.randomUUID())
+        assertEquals(4, PerkBoostQuery.dropsLeft(state))
+        state.memory["doomsday_kills"] = "3"
+        assertEquals(1, PerkBoostQuery.dropsLeft(state))
+        state.memory["doomsday_kills"] = "5"
+        assertEquals(0, PerkBoostQuery.dropsLeft(state))
+    }
 }

@@ -265,7 +265,7 @@ object TraitPerks {
         override fun icon(): ItemStack = ItemStack(Items.ENDER_CHEST)
 
         private const val PURPOSE = "transfer_choices"
-        private const val TRANSFER_COUNT = 2
+        internal const val TRANSFER_COUNT = 2
 
         override fun onActivate(ctx: PerkContext) = openPicker(ctx.player)
 
@@ -346,7 +346,7 @@ object TraitPerks {
 
             state.consumeUse(perk)
             PerkGrantService.notifyChoices(player)
-            PerkGrantService.notifyChoices(target)
+            PerkGrantService.notifyChoices(target, gained = true)
             PerkGrantService.notifyPerkListChanged(player)
             PerkGrantService.syncAbilities(player)
 
@@ -361,7 +361,7 @@ object TraitPerks {
         }
 
         /** 候选: 同队、在线、存活、非旁观, 且不含自己 */
-        private fun candidates(player: ServerPlayer): List<ServerPlayer> {
+        internal fun candidates(player: ServerPlayer): List<ServerPlayer> {
             val team = player.team?.name ?: return emptyList()
             return player.level().getServer().playerList.players.filter {
                 it !== player && it.isAlive && !it.isSpectator && it.team?.name == team
@@ -461,7 +461,7 @@ object TraitPerks {
         }
 
         /** 未拥有、未在待选队列里的紫色词条 */
-        private fun purpleCandidates(state: PlayerPerkState): List<PerkDefinition> {
+        internal fun purpleCandidates(state: PlayerPerkState): List<PerkDefinition> {
             val excluded = state.ownedPerks.mapTo(mutableSetOf()) { it.id }
             state.pendingOffers.forEach { excluded.addAll(it) }
             return PerkRegistry.all.filter {

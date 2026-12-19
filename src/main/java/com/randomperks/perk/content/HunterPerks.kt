@@ -1,5 +1,7 @@
 package com.randomperks.perk.content
 
+import com.randomperks.state.PlayerPerkState
+
 import com.randomperks.effect.PerkEffects
 import com.randomperks.game.GlowMarkService
 import com.randomperks.game.NukeExplosionService
@@ -374,6 +376,15 @@ object HunterPerks {
             val target = nearestEnemy(ctx.player) ?: return
             ctx.state.memory[TARGET_KEY] = target.uuid.toString()
         }
+
+        internal fun trackedTarget(player: ServerPlayer, state: PlayerPerkState): ServerPlayer? {
+            val id = state.memory[TARGET_KEY] ?: return null
+            val uuid = runCatching { java.util.UUID.fromString(id) }.getOrNull() ?: return null
+            return player.level().getServer().playerList.getPlayer(uuid)
+        }
+
+        internal fun boosted(player: ServerPlayer) =
+            player.getAttribute(Attributes.MOVEMENT_SPEED)?.getModifier(MOD_SPEED) != null
 
         /** 方位提示 (N/S/E/W 组合; MC 中 +Z 为南, +X 为东) */
         private fun directionHint(px: Double, pz: Double, tx: Double, tz: Double): String {

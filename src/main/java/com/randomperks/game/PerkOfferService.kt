@@ -1,6 +1,7 @@
 package com.randomperks.game
 
 import com.randomperks.RandomPerksMod
+import com.randomperks.network.ListMode
 import com.randomperks.network.PerkNetworking
 import com.randomperks.network.PerkOptionData
 import com.randomperks.network.PlayerPerkList
@@ -35,21 +36,16 @@ object PerkOfferService {
     fun handleRequest(player: ServerPlayer) {
         val state = PerkStateManager.getOrCreate(player.uuid)
 
-        when (state.nextChoiceKind()) {
+        // 空组跳过后直接展示下一次机会，不递归调用或重排队列。
+        while (true) when (state.nextChoiceKind()) {
             ChoiceKind.TRAIT -> {
-                sendTraitOffer(player, state)
-                return
+                if (sendTraitOffer(player, state)) return
             }
             ChoiceKind.PERK -> {
-                val offer = state.currentOffer()
-                if (offer == null) {
-                    RandomPerksMod.logger.warn("[RandomPerks] pending PERK for {} has no offer", player.name.string)
-                    return
-                }
-
                 // "精选": 把队首普通机会换成 3 个金/红候选 (只兑换一次)。
                 // "蔚蓝"机会是固定蓝色候选, 不消耗精选, 精选留给之后的下一次普通机会。
-                if (state.currentOfferKind() == OfferKind.NORMAL && PerkHighRarityOffer.isNextPending(state)) {
+                if (state.currentOffer() != null && state.currentOfferKind() == OfferKind.NORMAL &&
+                    PerkHighRarityOffer.isNextPending(state)) {
                     val high = PerkHighRarityOffer.roll(state, PerkStateManager.globallyOwnedMythicIds())
                     if (high.isNotEmpty()) {
                         state.pendingOffers[0] = high.map { it.id }
@@ -64,29 +60,32 @@ object PerkOfferService {
                     }
                 }
 
-                // "专研": 下一次普通机会保底出现一个选定流派的紫/金词条。
-                // 如果这是"精选"机会, 只能保底金色, 不能破坏金/红三选一的承诺。
-                if (state.currentOfferKind() == OfferKind.NORMAL && PerkStreakBonus.isPending(state)) {
-                    val raw = state.currentOffer()
-                    val current = raw?.mapNotNull { PerkRegistry.byId(it) }?.toMutableList()
-                    if (raw != null && current != null && current.size == raw.size) {
-                        PerkStreakBonus.applyToOffer(state, current)
+                val repaired = repairHead(state)
+                if (repaired != Repair.UNCHANGED) {
+                    val key = when (repaired) {
+                        Repair.REPLACED -> "offer_replaced"
+                        Repair.REDUCED -> "offer_reduced"
+                        else -> "offer_empty"
+                    }
+                    player.sendSystemMessage(Component.translatable("random-perks-bingo.message.$key"), false)
+                }
+                if (repaired == Repair.EMPTY) {
+                    state.consumeOffer()
+                    PerkHighRarityOffer.clearCurrent(state)
+                    PerkStreakBonus.requeueCurrent(state)
+                    PerkGrantService.notifyChoices(player)
+                    continue
+                }
+                // 修复失效卡片后再应用专研，避免回放获得的同流派词条误占保底。
+                if (state.currentOfferKind() == OfferKind.NORMAL &&
+                    (PerkStreakBonus.isPending(state) || PerkStreakBonus.isCurrent(state))) {
+                    val current = state.currentOffer().orEmpty().mapNotNull { PerkRegistry.byId(it) }.toMutableList()
+                    if (PerkStreakBonus.applyToOffer(state, current)) {
                         state.pendingOffers[0] = current.map { it.id }
                     }
                 }
-
-                // 兼容旧存档中已经选过专精、但排队时还没应用保底的候选。
                 PerkRollBias.ensureSpecialization(state, 0)
-                val finalOffer = state.currentOffer() ?: return
-                val options = finalOffer.mapNotNull { PerkRegistry.byId(it) }
-                if (options.isEmpty()) {
-                    // 数据异常: 丢弃该组, 避免卡住队列
-                    RandomPerksMod.logger.warn("[RandomPerks] offer for {} contains no valid perks", player.name.string)
-                    state.consumeOffer()
-                    PerkHighRarityOffer.clearCurrent(state)
-                    PerkStreakBonus.clearCurrent(state)
-                    return
-                }
+                val options = state.currentOffer().orEmpty().mapNotNull { PerkRegistry.byId(it) }
 
                 PerkNetworking.sendOffer(
                     player,
@@ -97,12 +96,12 @@ object PerkOfferService {
                 )
                 return
             }
-            null -> RandomPerksMod.logger.info("[RandomPerks] {} requested offer but has no pending choices", player.name.string)
+            null -> return
         }
     }
 
     /** 下发剩余特质列表 (每次特质选择都从 13 条里挑一条, 已拥有的不再出现) */
-    private fun sendTraitOffer(player: ServerPlayer, state: PlayerPerkState) {
+    private fun sendTraitOffer(player: ServerPlayer, state: PlayerPerkState): Boolean {
         val options = TraitPerks.available(state)
         if (options.isEmpty()) {
             // 特质池已经抽完: 丢掉队首连续的特质机会, 继续后面的机会
@@ -118,7 +117,7 @@ object PerkOfferService {
                 )
             }
             PerkGrantService.notifyChoices(player)
-            return
+            return false
         }
 
         PerkNetworking.sendTraitOffer(
@@ -127,6 +126,7 @@ object PerkOfferService {
                 PerkOptionData(it.id, it.rarity.ordinal, it.archetype.ordinal, it.icon(), it.isOneTime, it.maxUses, it.maxUses)
             },
         )
+        return true
     }
 
     /** 玩家选择了某个特质 (按 id, 避免界面列表顺序变化导致错位) */
@@ -158,30 +158,17 @@ object PerkOfferService {
 
     /** 玩家选择了第 index 项 */
     fun handlePick(player: ServerPlayer, index: Int) {
-        val state = PerkStateManager.getOrCreate(player.uuid)
-        val offer = state.currentOffer() ?: return
+        val id = PerkStateManager.get(player.uuid)?.currentOffer()?.getOrNull(index) ?: return
+        handlePick(player, id)
+    }
 
-        val perkId = offer.getOrNull(index) ?: return
-        val perk = PerkRegistry.byId(perkId) ?: return
-
-        if (state.hasPerk(perk.id)) {
-            // 已拥有: 不消耗机会, 提示重新选择
-            player.sendSystemMessage(
-                Component.translatable("random-perks-bingo.message.already_owned", Component.translatable("random-perks-bingo.perk.${perk.id}.name"))
-                    .withStyle(ChatFormatting.YELLOW),
-                false,
-            )
-            return
-        }
-
-        // 全局唯一词条 (神话): 若已被其他玩家抢选 → 拒绝并刷新该选项位
-        if (perk.rarity == PerkRarity.MYTHIC && PerkStateManager.isOwnedByAnyone(perk.id)) {
-            val rerolled = rerollOfferSlot(state, index)
-            player.sendSystemMessage(
-                Component.translatable("random-perks-bingo.message.mythic_taken").withStyle(ChatFormatting.YELLOW),
-                false,
-            )
-            if (rerolled) handleRequest(player) // 重新下发选项 (客户端界面刷新)
+    fun handlePick(player: ServerPlayer, perkId: String) {
+        val state = PerkStateManager.get(player.uuid) ?: return
+        if (perkId !in state.currentOffer().orEmpty()) return
+        val perk = PerkRegistry.byId(perkId)
+        if (perk == null || !perk.isAvailable() || state.hasPerk(perkId) ||
+            (perk.rarity == PerkRarity.MYTHIC && PerkStateManager.isOwnedByAnyone(perkId))) {
+            handleRequest(player)
             return
         }
 
@@ -241,12 +228,38 @@ object PerkOfferService {
         return true
     }
 
+    // 只缓存能改变卡片或分组的字段，避免定时刷新重复创建物品图标。
+    internal data class Member(
+        val uuid: java.util.UUID, val name: String, val team: String?,
+        val cards: List<Pair<String, Int>>,
+    )
+
     /** 玩家请求查看词条列表 —— 下发**所有在线玩家**的, 客户端用 tab 页切换 */
-    fun handleListRequest(player: ServerPlayer) {
+    fun handleListRequest(player: ServerPlayer, update: Boolean = false) {
         val server = player.level().getServer()
         val state = PerkStateManager.getOrCreate(player.uuid)
 
-        val players = server.playerList.players.map { other ->
+        val online = server.playerList.players
+        val previous = state.listMembers
+        val members = online.map { other ->
+            val owner = PerkStateManager.get(other.uuid)
+            val cards = owner?.ownedPerks?.map {
+                it.id to if (other === player) 0 else owner.usesRemaining(it)
+            }.orEmpty()
+            Member(other.uuid, other.name.string, other.team?.name, cards)
+        }
+        if (update && previous == members) {
+            updateStatus(player, state)
+            return
+        }
+        val mode = when {
+            !update -> ListMode.OPEN
+            previous == null || previous.size != members.size ||
+                members.indices.any { members[it].uuid != previous[it].uuid } -> ListMode.REPLACE
+            else -> ListMode.PATCH
+        }
+        val players = online.mapIndexedNotNull { index, other ->
+            if (mode == ListMode.PATCH && previous?.get(index) == members[index]) return@mapIndexedNotNull null
             val otherState = PerkStateManager.get(other.uuid)
 
             // 所有词条 (含神话) 对所有人可见
@@ -289,8 +302,17 @@ object PerkOfferService {
             )
         }
 
-        PerkNetworking.sendPerkList(player, state.totalPending, players)
-        PerkNetworking.sendStatus(player)
+        if (PerkNetworking.sendPerkList(player, state.totalPending, players, mode)) {
+            state.listMembers = members
+            if (players.any { it.uuid == player.uuid }) state.listStatus = null
+            updateStatus(player, state)
+        }
+    }
+
+    private fun updateStatus(player: ServerPlayer, state: PlayerPerkState) {
+        val next = PerkStatus.snapshot(player)
+        val delta = next.changesSince(state.listStatus) ?: return
+        if (PerkNetworking.sendStatus(player, delta)) state.listStatus = next
     }
 
     /**
@@ -310,38 +332,55 @@ object PerkOfferService {
         perk.onActivate(PerkContext(player, state))
     }
 
-    /**
-     * 把当前机会的第 index 个选项刷新为别的词条 (用于神话词条被抢选后补位)。
-     * @return 是否成功刷新
-     */
-    private fun rerollOfferSlot(state: PlayerPerkState, index: Int): Boolean {
-        val offer = state.currentOffer()?.toMutableList() ?: return false
-        if (index !in offer.indices) return false
+    fun stale(player: ServerPlayer) {
+        PerkGrantService.notifyChoices(player)
+        player.sendSystemMessage(Component.translatable("random-perks-bingo.message.offer_stale"), true)
+    }
 
-        val excluded = mutableSetOf<String>()
-        state.ownedPerks.forEach { excluded.add(it.id) }
-        offer.forEachIndexed { i, id -> if (i != index) excluded.add(id) }
-        excluded.addAll(PerkStateManager.globallyOwnedMythicIds())
+    internal enum class Repair { UNCHANGED, REPLACED, REDUCED, EMPTY }
 
-        val exclusion = PerkExclusion.archetype(state)
-        val base = PerkRollService.rollSingle(excluded, excludedArchetype = exclusion) ?: return true
-
-        // "专精"保底: 补位后如果整组候选不再有选定流派, 优先从该流派里补
-        val bias = PerkRollBias.bias(state)
-        val replacement = if (bias != null && bias != exclusion && base.archetype != bias) {
-            val others = offer.filterIndexed { i, _ -> i != index }.mapNotNull { PerkRegistry.byId(it) }
-            if (others.any { it.archetype == bias }) {
-                base
-            } else {
-                PerkRollService.rollSingleOfArchetype(excluded + base.id, bias) ?: base
+    /** 在展示前统一处理回放、神话被抢、旧存档和可选依赖变化。只修队首，保留后续组。 */
+    internal fun repairHead(state: PlayerPerkState): Repair {
+        val old = state.currentOffer() ?: return Repair.EMPTY
+        val taken = PerkStateManager.globallyOwnedMythicIds()
+        val blocked = PerkExclusion.archetype(state)
+        val blue = state.currentOfferKind() == OfferKind.BLUE
+        val high = PerkHighRarityOffer.isCurrentHigh(state)
+        val reserved = PerkRollService.excludedIds(state, taken).toMutableSet()
+        val seen = mutableSetOf<String>()
+        val slots = old.map { id ->
+            PerkRegistry.byId(id)?.takeIf {
+                it.isAvailable() && !state.hasPerk(id) && id !in taken && seen.add(id) &&
+                    it.archetype != blocked && it.archetype != PerkArchetype.TRAIT &&
+                    (!blue || it.rarity == PerkRarity.BLUE) &&
+                    (!high || it.rarity == PerkRarity.GOLD || it.rarity == PerkRarity.RED)
             }
-        } else {
-            base
-        }
+        }.toMutableList()
+        if (slots.isEmpty()) return Repair.EMPTY
+        if (slots.none { it == null }) return Repair.UNCHANGED
 
-        offer[index] = replacement.id
-        state.pendingOffers[0] = offer
-        return true
+        val bias = PerkRollBias.bias(state)?.takeUnless { it == blocked }
+        for (i in slots.indices) {
+            if (slots[i] != null) continue
+            val wantBias = bias != null && slots.none { it?.archetype == bias }
+            val pick = if (blue || high) {
+                val pool = if (blue) PerkRegistry.all.filter {
+                    it.rarity == PerkRarity.BLUE && it.archetype != blocked && it.id !in reserved
+                } else PerkHighRarityOffer.candidates(state, reserved)
+                val preferred = if (wantBias) pool.filter { it.archetype == bias } else emptyList()
+                preferred.randomOrNull() ?: pool.randomOrNull()
+            } else {
+                val preferred = if (wantBias) PerkRollService.rollSingleOfArchetype(reserved, bias) else null
+                preferred ?: PerkRollService.rollSingle(reserved, excludedArchetype = blocked)
+            } ?: break
+            slots[i] = pick
+            reserved.add(pick.id)
+        }
+        val valid = slots.filterNotNull().toMutableList()
+        state.closeMenu()
+        if (valid.isEmpty()) return Repair.EMPTY
+        state.pendingOffers[0] = valid.map { it.id }
+        return if (valid.size == old.size) Repair.REPLACED else Repair.REDUCED
     }
 
     /** 玩家请求词条百科: 下发全部词条定义 + 已收集标记 */

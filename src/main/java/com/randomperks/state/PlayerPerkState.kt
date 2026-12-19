@@ -31,11 +31,40 @@ enum class OfferKind { NORMAL, BLUE }
  */
 class PlayerPerkState(val uuid: UUID) {
 
+    // 每次下发菜单生成新标识。只在当前连接有效，不进入存档或检查点。
+    private data class Menu(val token: UUID, val kind: ChoiceKind, val ids: List<String>)
+    private var menu: Menu? = null
+
+    internal fun openMenu(kind: ChoiceKind, ids: List<String>): UUID =
+        UUID.randomUUID().also { menu = Menu(it, kind, ids.toList()) }
+
+    internal fun accepts(token: UUID, kind: ChoiceKind, id: String? = null): Boolean {
+        val current = menu ?: return false
+        return token == current.token && kind == current.kind && kind == nextChoiceKind() &&
+            (kind != ChoiceKind.PERK || current.ids == currentOffer()) &&
+            (id == null || id in current.ids)
+    }
+
+    internal fun closeMenu() { menu = null }
+
+    internal var listMembers: List<com.randomperks.game.PerkOfferService.Member>? = null
+    internal var listStatus: com.randomperks.network.PerkStatusS2C? = null
+
+    internal fun clearViews() {
+        closeMenu()
+        listMembers = null
+        listStatus = null
+        selection = null
+    }
+
+    internal fun hasSavedData() = ownedPerks.isNotEmpty() || pendingOrder.isNotEmpty() ||
+        usedPerks.isNotEmpty() || useCounts.isNotEmpty() || cooldowns.isNotEmpty() || memory.isNotEmpty()
+
     /**
      * 待选机会队列。
      *
      * 每个元素是一组固定的候选词条 id (通常 3 个)。选项在**发放机会时**生成:
-     * - 同一次机会(同一个格子)发给全队的是同一组选项
+     * - 同队成员独立抽取，待选组之间排重
      * - 未做出选择前, 反复打开界面看到的始终是同一组 (队列第一个)
      */
     val pendingOffers: MutableList<List<String>> = mutableListOf()
@@ -58,7 +87,7 @@ class PlayerPerkState(val uuid: UUID) {
     /** 队首的待选类型 (没有待选时为 null) */
     fun nextChoiceKind(): ChoiceKind? = pendingOrder.firstOrNull()
 
-    /** 已获得的词条 (本局内不可重复; 局内**不会**被移出) */
+    /** 已获得的词条 (同一时刻不可重复，升华或管理命令可能移除) */
     val ownedPerks: MutableList<PerkDefinition> = mutableListOf()
 
     /**
@@ -135,6 +164,7 @@ class PlayerPerkState(val uuid: UUID) {
     }
 
     internal fun clearDisplay() {
+        closeMenu()
         memory.remove("stats_period")
         memory.remove("stats_displayed")
     }
@@ -194,7 +224,7 @@ class PlayerPerkState(val uuid: UUID) {
     }
 
     fun reset() {
-        selection = null
+        clearViews()
         pendingOffers.clear()
         pendingOfferKinds.clear()
         pendingOrder.clear()

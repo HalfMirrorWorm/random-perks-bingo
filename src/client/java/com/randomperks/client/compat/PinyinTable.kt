@@ -1,7 +1,7 @@
 package com.randomperks.client.compat
 
 /**
- * 第三方界面 (自然罗盘 / 结构罗盘) 的拼音检索表。
+ * 词条百科和罗盘界面共用的拼音检索表。
  *
  * 覆盖 GB2312 全部汉字 (6763 个), 每个字只取首个读音并去声调 —— 生物群系/结构的
  * 中文名用字基本都在这个范围。表外的字会被跳过: 不影响中文直接搜索, 只是该字的拼音不参与匹配。
@@ -24,12 +24,18 @@ object PinyinTable {
     }
 
     /** name 的拼音 (全拼或首字母) 是否包含 query; query 需已转小写 */
-    fun matches(name: String, query: String): Boolean {
+    fun matches(name: String, query: String, perkName: Boolean = false): Boolean {
         if (query.isEmpty()) return true
         val full = StringBuilder()
         val initials = StringBuilder()
-        for (ch in name) {
-            val py = TABLE[ch]
+        for ((index, ch) in name.withIndex()) {
+            val py = when {
+                !perkName -> TABLE[ch]
+                ch == '给' && name.getOrNull(index - 1) == '补' -> "ji"
+                ch == '弹' && name.getOrNull(index + 1) == '簧' -> "tan"
+                ch == '长' && name == "手长" -> "chang"
+                else -> TABLE[ch]
+            }
             if (py != null) {
                 full.append(py)
                 initials.append(py[0])

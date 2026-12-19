@@ -14,6 +14,7 @@ import com.randomperks.perk.content.SeekerPerks
 import com.randomperks.perk.content.SummonPerks
 import com.randomperks.perk.content.SwiftPerks
 import com.randomperks.perk.content.TraitPerks
+import com.randomperks.state.ChoiceKind
 import com.randomperks.state.PerkStateManager
 import com.randomperks.stats.PerkStatsService
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry
@@ -82,24 +83,29 @@ object PerkNetworking {
 
         ServerPlayNetworking.registerGlobalReceiver(PerkPickC2S.ID) { payload, context ->
             val player = context.player()
-            val index = payload.index
             context.server().execute {
-                PerkOfferService.handlePick(player, index)
+                val state = PerkStateManager.get(player.uuid)
+                if (state != null && state.accepts(payload.token, ChoiceKind.PERK, payload.perkId)) {
+                    PerkOfferService.handlePick(player, payload.perkId)
+                } else PerkOfferService.stale(player)
             }
         }
 
-        ServerPlayNetworking.registerGlobalReceiver(PerkRefreshC2S.ID) { _, context ->
+        ServerPlayNetworking.registerGlobalReceiver(PerkRefreshC2S.ID) { payload, context ->
             val player = context.player()
             context.server().execute {
-                PerkRefreshService.handle(player)
+                if (PerkStateManager.get(player.uuid)?.accepts(payload.token, ChoiceKind.PERK) == true) {
+                    PerkRefreshService.handle(player)
+                } else PerkOfferService.stale(player)
             }
         }
 
         ServerPlayNetworking.registerGlobalReceiver(TraitPickC2S.ID) { payload, context ->
             val player = context.player()
-            val perkId = payload.perkId
             context.server().execute {
-                PerkOfferService.handleTraitPick(player, perkId)
+                if (PerkStateManager.get(player.uuid)?.accepts(payload.token, ChoiceKind.TRAIT, payload.perkId) == true) {
+                    PerkOfferService.handleTraitPick(player, payload.perkId)
+                } else PerkOfferService.stale(player)
             }
         }
 
@@ -134,7 +140,7 @@ object PerkNetworking {
         ServerPlayNetworking.registerGlobalReceiver(PerkListRequestC2S.ID) { payload, context ->
             val player = context.player()
             context.server().execute {
-                if (payload.statusOnly) sendStatus(player) else PerkOfferService.handleListRequest(player)
+                PerkOfferService.handleListRequest(player, payload.updateOnly)
             }
         }
 
@@ -240,16 +246,17 @@ object PerkNetworking {
     }
 
     /** 通知玩家当前待选机会数 (客户端未安装本 mod 时静默跳过) */
-    fun sendNotify(player: ServerPlayer, pendingCount: Int) {
+    fun sendNotify(player: ServerPlayer, pendingCount: Int, invalidate: Boolean) {
         if (!ServerPlayNetworking.canSend(player, PerkNotifyS2C.ID)) return
-        runCatching { ServerPlayNetworking.send(player, PerkNotifyS2C(pendingCount)) }
+        runCatching { ServerPlayNetworking.send(player, PerkNotifyS2C(pendingCount, invalidate)) }
             .onFailure { RandomPerksMod.logger.warn("[RandomPerks] failed to send notify: {}", it.toString()) }
     }
 
     /** 下发三选一候选 (附带剩余刷新次数) */
     fun sendOffer(player: ServerPlayer, options: List<PerkOptionData>, refreshCharges: Int = 0) {
         if (!ServerPlayNetworking.canSend(player, PerkOfferS2C.ID)) return
-        runCatching { ServerPlayNetworking.send(player, PerkOfferS2C(options, refreshCharges)) }
+        val token = PerkStateManager.get(player.uuid)?.openMenu(ChoiceKind.PERK, options.map { it.id }) ?: return
+        runCatching { ServerPlayNetworking.send(player, PerkOfferS2C(options, refreshCharges, token)) }
             .onFailure { RandomPerksMod.logger.warn("[RandomPerks] failed to send offer: {}", it.toString()) }
             .onSuccess { recordDisplay(player, options) }
     }
@@ -257,7 +264,8 @@ object PerkNetworking {
     /** 下发特质选择候选 */
     fun sendTraitOffer(player: ServerPlayer, options: List<PerkOptionData>) {
         if (!ServerPlayNetworking.canSend(player, TraitOfferS2C.ID)) return
-        runCatching { ServerPlayNetworking.send(player, TraitOfferS2C(options)) }
+        val token = PerkStateManager.get(player.uuid)?.openMenu(ChoiceKind.TRAIT, options.map { it.id }) ?: return
+        runCatching { ServerPlayNetworking.send(player, TraitOfferS2C(options, token)) }
             .onFailure { RandomPerksMod.logger.warn("[RandomPerks] failed to send trait offer: {}", it.toString()) }
             .onSuccess { recordDisplay(player, options) }
     }
@@ -290,16 +298,16 @@ object PerkNetworking {
     }
 
     /** 仅刷新打开列表的玩家本人。 */
-    fun sendStatus(player: ServerPlayer) {
-        if (!ServerPlayNetworking.canSend(player, PerkStatusS2C.ID)) return
-        runCatching { ServerPlayNetworking.send(player, com.randomperks.game.PerkStatus.snapshot(player)) }
-            .onFailure { RandomPerksMod.logger.warn("[RandomPerks] failed to send perk status", it) }
+    fun sendStatus(player: ServerPlayer, status: PerkStatusS2C): Boolean {
+        if (!ServerPlayNetworking.canSend(player, PerkStatusS2C.ID)) return false
+        return runCatching { ServerPlayNetworking.send(player, status) }
+            .onFailure { RandomPerksMod.logger.warn("[RandomPerks] failed to send perk status", it) }.isSuccess
     }
 
-    fun sendPerkList(player: ServerPlayer, pendingCount: Int, players: List<PlayerPerkList>) {
-        if (!ServerPlayNetworking.canSend(player, PerkListS2C.ID)) return
-        runCatching { ServerPlayNetworking.send(player, PerkListS2C(pendingCount, players)) }
-            .onFailure { RandomPerksMod.logger.warn("[RandomPerks] failed to send perk list: {}", it.toString()) }
+    fun sendPerkList(player: ServerPlayer, pendingCount: Int, players: List<PlayerPerkList>, mode: ListMode): Boolean {
+        if (!ServerPlayNetworking.canSend(player, PerkListS2C.ID)) return false
+        return runCatching { ServerPlayNetworking.send(player, PerkListS2C(pendingCount, players, mode)) }
+            .onFailure { RandomPerksMod.logger.warn("[RandomPerks] failed to send perk list: {}", it.toString()) }.isSuccess
     }
 
     /** 下发词条百科 (全部词条 + 已收集 id) */

@@ -24,7 +24,8 @@ class PerkCatalogScreen(
         const val COL_GAP = 6
         const val CARD_HEIGHT = 26
         const val ROW_GAP = 4
-        const val TABS_TOP = 52
+        const val FILTER_TOP = 52
+        const val TABS_TOP = 70
         const val TAB_HEIGHT = 14
         const val LIST_BOTTOM_MARGIN = 12
         const val MAX_WIDTH = 480
@@ -46,6 +47,7 @@ class PerkCatalogScreen(
     private var scrollOffset = 0
     private var maxScroll = 0
     private var columns = 3
+    private var filter = CatalogFilter.ALL
     private var query = ""
     private var results = emptyList<PerkOptionData>()
     private var tabColumns = 1
@@ -100,6 +102,7 @@ class PerkCatalogScreen(
         results = sortState.sort(allPerks.filter {
             val (name, description) = labels.getValue(it.id)
             (selectedArchetype == null || ScreenStyle.archetype(it.archetypeOrdinal) == selectedArchetype) &&
+                filter.accepts(it.id, it.id in ownedIds, it.storable) &&
                 matchesPerk(query, name, description, it.id)
         })
         scrollOffset = 0
@@ -110,6 +113,11 @@ class PerkCatalogScreen(
     private fun tabName(archetype: PerkArchetype?) = Component.translatable(
         if (archetype == null) "random-perks-bingo.catalog.all" else "random-perks-bingo.archetype.${archetype.id}",
     )
+
+    private fun filterWidth() = (listWidth / CatalogFilter.entries.size).coerceAtLeast(1)
+
+    private fun filterAt(x: Double, y: Double) = if (y >= FILTER_TOP + TAB_HEIGHT) -1 else
+        slotAt(x, y, listLeft, FILTER_TOP, CatalogFilter.entries.size, filterWidth(), CatalogFilter.entries.size, 2)
 
     private fun tabWidth() = (listWidth / tabColumns).coerceAtLeast(1)
     private fun tabAt(mouseX: Double, mouseY: Double): Int {
@@ -132,13 +140,25 @@ class PerkCatalogScreen(
         // 标题 + 收集进度
         context.text(font, font.fitLabel(title.string, (sortBoxes.last().second[0] - listLeft - 6).coerceAtLeast(1)),
             listLeft, 8, ScreenStyle.TEXT_NAME)
-        val progress = if (query.isBlank() && selectedArchetype == null) {
+        val progress = if (query.isBlank() && selectedArchetype == null && filter == CatalogFilter.ALL) {
             Component.translatable("random-perks-bingo.catalog.progress", ownedIds.size, allPerks.size)
         } else {
             Component.literal("${results.count { it.id in ownedIds }} / ${results.size}")
         }
         val progressText = if (font.width(progress) <= 88) progress.string else "${ownedIds.size} / ${allPerks.size}"
         context.text(font, progressText, listLeft + listWidth - font.width(progressText), SEARCH_Y + 5, ScreenStyle.TEXT_HIGHLIGHT)
+
+        val filterWidth = filterWidth()
+        for (item in CatalogFilter.entries) {
+            val x = listLeft + item.ordinal * filterWidth
+            val selected = item == filter
+            val hovered = filterAt(mouseX.toDouble(), mouseY.toDouble()) == item.ordinal
+            val label = Component.translatable("random-perks-bingo.catalog.filter.${item.key}")
+            context.fill(x, FILTER_TOP, x + filterWidth - 2, FILTER_TOP + TAB_HEIGHT,
+                if (selected) TAB_BG_SELECTED else if (hovered) TAB_BG_HOVER else TAB_BG)
+            context.centeredText(font, font.fitLabel(label.string, filterWidth - 4), x + (filterWidth - 2) / 2,
+                FILTER_TOP + 3, if (selected) ScreenStyle.TEXT_HIGHLIGHT else ScreenStyle.TEXT_DESC)
+        }
 
         val tabW = tabWidth()
         for ((i, archetype) in tabs.withIndex()) {
@@ -263,7 +283,7 @@ class PerkCatalogScreen(
 
     /** 颜色减淡到约 50% 亮度 (保留 alpha) */
     private fun dim(color: Int): Int =
-        (color and 0xFF000000.toInt()) or ((color and 0x00FEFEFE.toInt()) shr 1)
+        (color and 0xFF000000.toInt()) or ((color and 0x00FEFEFE) shr 1)
 
     override fun mouseClicked(event: MouseButtonEvent, doubleClick: Boolean): Boolean {
         val mouseX = event.x()
@@ -284,6 +304,13 @@ class PerkCatalogScreen(
         // 左键点住滚动条/轨道开始拖动
         if (button == 1 && isOverScrollBar(mouseX, mouseY)) {
             beginScrollDrag(mouseY)
+            return true
+        }
+
+        val clicked = CatalogFilter.entries.getOrNull(filterAt(mouseX, mouseY))
+        if (button == 1 && clicked != null) {
+            filter = clicked
+            refreshResults()
             return true
         }
 
