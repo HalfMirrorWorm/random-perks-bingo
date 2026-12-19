@@ -352,6 +352,8 @@
   "random-perks-bingo.perk.seeker_village_hero.desc": "永久获得村庄英雄效果；与村民交易不会使其缺货。",
   "random-perks-bingo.perk.seeker_savage_magic.name": "野人魔了",
   "random-perks-bingo.perk.seeker_savage_magic.desc": "获得 10 个绿宝石。用职业方块右键成年傻子村民可将其变为对应职业大师，喂成年村民谜之炖菜可使其变傻。",
+  "random-perks-bingo.perk.hunter_strike_iron.name": "趁热打铁",
+  "random-perks-bingo.perk.hunter_strike_iron.desc": "每次用近战或弹射物击伤铁傀儡时，额外掉落 1 个铁锭。",
   "random-perks-bingo.perk.hunter_spider_weaving.name": "盘丝大仙",
   "random-perks-bingo.perk.hunter_spider_weaving.desc": "击中蜘蛛时，使其获得盘丝效果，持续 5 秒。",
   "random-perks-bingo.perk.harvest_well_fed.name": "饱食终日",

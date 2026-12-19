@@ -24,6 +24,10 @@ import net.minecraft.world.item.enchantment.Enchantments
 import net.minecraft.world.entity.EntityType
 import net.minecraft.world.entity.EntityTypes
 import net.minecraft.world.entity.LivingEntity
+import net.minecraft.world.entity.animal.golem.IronGolem
+import net.minecraft.world.entity.item.ItemEntity
+import net.minecraft.world.damagesource.DamageSource
+import net.minecraft.tags.DamageTypeTags
 import net.minecraft.world.entity.ai.attributes.AttributeModifier
 import net.minecraft.world.entity.ai.attributes.Attributes
 import net.minecraft.world.effect.MobEffectInstance
@@ -891,6 +895,30 @@ object HunterPerks {
         override fun icon() = ItemStack(Items.COBWEB)
     }
 
+    /** 蓝 · 猎杀：每次有效攻击额外掉落一个铁锭，不改动铁傀儡的死亡战利品。 */
+    object StrikeIron : PerkDefinition {
+        override val id = "hunter_strike_iron"
+        override val rarity = PerkRarity.BLUE
+        override val archetype = PerkArchetype.HUNTER
+        override fun icon() = ItemStack(Items.IRON_INGOT)
+
+        internal fun reward(state: PlayerPerkState?, source: DamageSource): ItemStack? {
+            if (state?.hasPerk(id) != true) return null
+            if (!source.`is`(DamageTypeTags.IS_PLAYER_ATTACK) && !source.`is`(DamageTypeTags.IS_PROJECTILE)) return null
+            return ItemStack(Items.IRON_INGOT, 1)
+        }
+
+        fun onHit(victim: LivingEntity, source: DamageSource) {
+            if (victim !is IronGolem) return
+            val attacker = source.entity as? ServerPlayer ?: return
+            val stack = reward(PerkStateManager.get(attacker.uuid), source) ?: return
+            val world = victim.level() as? ServerLevel ?: return
+            val drop = ItemEntity(world, victim.x, victim.y, victim.z, stack)
+            drop.setDefaultPickUpDelay()
+            if (world.addFreshEntity(drop)) RecapService.recordTrigger(attacker, id)
+        }
+    }
+
     fun registerAll() {
         PerkRegistry.register(Strength)
         PerkRegistry.register(Vitality)
@@ -917,5 +945,6 @@ object HunterPerks {
         PerkRegistry.register(BountyHunter)
         PerkRegistry.register(Hedgehog)
         PerkRegistry.register(SpiderWeaving)
+        PerkRegistry.register(StrikeIron)
     }
 }

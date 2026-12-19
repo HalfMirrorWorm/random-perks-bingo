@@ -26,6 +26,11 @@ class ActionSettlementTest {
     }
 
     @Test
+    fun `iron drops check entity insertion before counting a trigger`() {
+        checkResult("perk/content/HunterPerks\$StrikeIron", "onHit", "addFreshEntity")
+    }
+
+    @Test
     fun `summoning checks actual entity insertion`() {
         for ((owner, method) in mapOf(
             "HarvestPerks\$SummonHorse" to "summon",

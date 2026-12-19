@@ -352,6 +352,8 @@
   "random-perks-bingo.perk.seeker_village_hero.desc": "Gain permanent Hero of the Village. Your trades never deplete villagers' stock.",
   "random-perks-bingo.perk.seeker_savage_magic.name": "Savage Magic",
   "random-perks-bingo.perk.seeker_savage_magic.desc": "Gain 10 emeralds. Use a job site block on an adult nitwit to make them a master. Feed an adult villager suspicious stew to turn them into a nitwit.",
+  "random-perks-bingo.perk.hunter_strike_iron.name": "Iron Tap",
+  "random-perks-bingo.perk.hunter_strike_iron.desc": "Each melee or projectile hit on an iron golem drops 1 extra iron ingot.",
   "random-perks-bingo.perk.hunter_spider_weaving.name": "Web Spinner",
   "random-perks-bingo.perk.hunter_spider_weaving.desc": "Spiders you hit gain Weaving for 5 seconds.",
   "random-perks-bingo.perk.harvest_well_fed.name": "Well-Fed",

@@ -167,7 +167,7 @@ internal object PerkStatus {
             "artisan_revive_armor" -> text(if (memory[ReviveArmorService.USED_KEY] == "1") "spent" else "ready")
             "artisan_nya_axe" -> text(if (NyaAxeService.hasUsed(player)) "spent" else "granted")
             "swift_life_bucket", "swift_escape_plan", "hunter_vampire", "hunter_predator",
-            "hunter_hedgehog", "hunter_first_aid_punch", "hunter_spider_weaving", "hunter_bounty_hunter",
+            "hunter_hedgehog", "hunter_first_aid_punch", "hunter_spider_weaving", "hunter_bounty_hunter", HunterPerks.StrikeIron.id,
             "hunter_soul_harvest", "hunter_scavenger", "harvest_gleaning", "harvest_bountiful_meal",
             "harvest_lucky_fishing", "harvest_field_mender", "harvest_timber", "harvest_beekeeper",
             "summon_loyal_guard", "delver_lucky_digger", "delver_chain_mining", "harvest_tree_feller" -> text("wait")

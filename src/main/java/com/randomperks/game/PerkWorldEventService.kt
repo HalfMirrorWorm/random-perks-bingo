@@ -4,6 +4,7 @@ import com.randomperks.RandomPerksMod
 import com.randomperks.perk.PerkContext
 import com.randomperks.perk.PerkDefinition
 import com.randomperks.perk.content.HarvestPerks
+import com.randomperks.perk.content.HunterPerks
 import com.randomperks.state.PerkStateManager
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents
 import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents
@@ -59,8 +60,13 @@ object PerkWorldEventService {
     private fun isMatureCrop(state: BlockState): Boolean = PerkBoostQuery.isMatureCrop(state)
 
     fun register() {
-        // 击杀生物
+        // Fabric 的 AFTER_DAMAGE 只通知存活目标，致命一击在 AFTER_DEATH 单独结算。
+        ServerLivingEntityEvents.AFTER_DAMAGE.register { entity, source, _, damageTaken, blocked ->
+            if (!blocked && damageTaken > 0f) HunterPerks.StrikeIron.onHit(entity, source)
+        }
+
         ServerLivingEntityEvents.AFTER_DEATH.register { entity, damageSource ->
+            HunterPerks.StrikeIron.onHit(entity, damageSource)
             val killer = damageSource.entity as? ServerPlayer ?: return@register
             dispatch(killer) { ctx, perk -> perk.onKill(ctx, entity) }
         }
