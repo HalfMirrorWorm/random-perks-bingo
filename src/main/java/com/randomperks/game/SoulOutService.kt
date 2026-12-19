@@ -29,7 +29,7 @@ object SoulOutService {
     /** 每次灵魂出窍持续时间: 30 秒 */
     private const val DURATION_TICKS = 30 * 20
 
-    private const val KEY_END = "soul_out_end"
+    internal const val KEY_END = "soul_out_end"
 
     /** 在 V 界面点击词条时触发 */
     fun activate(ctx: PerkContext) {

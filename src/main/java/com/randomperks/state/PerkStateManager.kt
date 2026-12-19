@@ -20,6 +20,11 @@ object PerkStateManager {
         states.clear()
     }
 
+    internal fun replaceAll(restored: Map<UUID, PlayerPerkState>) {
+        resetAll()
+        states.putAll(restored)
+    }
+
     fun forget(uuid: UUID) {
         states.remove(uuid)
     }

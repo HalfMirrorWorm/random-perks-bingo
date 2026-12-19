@@ -30,7 +30,7 @@ object ReviveArmorService {
     const val PERK_ID = "artisan_revive_armor"
 
     /** "已触发"标记 (存在 state.memory 里, 对局结束随词条状态一起清空) */
-    private const val USED_KEY = "revive_armor_used"
+    internal const val USED_KEY = "revive_armor_used"
 
     /**
      * 尝试为玩家触发一次复活甲。

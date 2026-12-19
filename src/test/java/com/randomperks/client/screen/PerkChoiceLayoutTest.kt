@@ -11,7 +11,7 @@ class PerkChoiceLayoutTest {
     // 使用原版换行器和固定字宽，测试不需要启动游戏或载入资源包。
     private val splitter = StringSplitter { codePoint, _ -> if (codePoint < 128) 6f else 9f }
     private val short = Card("轻装疾行", "移动速度 +8%。", false)
-    private val long = Card("逆转时间", "回到最近记录点".repeat(13), false)
+    private val long = Card("超长测试", "需要换行的描述".repeat(13), false)
 
     @Test
     fun `short choices keep the original dimensions and gaps`() {
@@ -40,7 +40,7 @@ class PerkChoiceLayoutTest {
 
     @Test
     fun `only clipped cards need a tooltip and resizing restores the full text`() {
-        val veryLong = Card("Time Rewind", "checkpoint ".repeat(22).trim(), true)
+        val veryLong = Card("Long Sample", "description ".repeat(22).trim(), true)
         val longName = short.copy(name = "An unusually long name")
         val cards = listOf(short, veryLong, longName)
         val narrow = PerkChoiceLayout(320, 240, true, cards, splitter)

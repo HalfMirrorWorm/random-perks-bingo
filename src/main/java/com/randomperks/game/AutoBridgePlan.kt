@@ -12,6 +12,13 @@ import kotlin.math.abs
  * 斜向移动时两格之间不共面, 原版对不上点击面, 中间按曼哈顿顺序补一格。
  */
 object AutoBridgePlan {
+    private const val JUMP_VELOCITY = 0.2
+
+    fun canBridge(player: net.minecraft.world.entity.player.Player) =
+        player.mainHandItem.`is`(net.minecraft.world.item.Items.COBBLESTONE) &&
+            !player.isFallFlying && !player.isSwimming && player.vehicle == null && !player.isInLava &&
+            !player.isSpectator && !player.abilities.flying && player.deltaMovement.y <= JUMP_VELOCITY
+
 
     /** 玩家碰撞箱半宽, 也是"再走这么远就会失去脚下支撑"的距离。 */
     const val SUPPORT_MARGIN = 0.3

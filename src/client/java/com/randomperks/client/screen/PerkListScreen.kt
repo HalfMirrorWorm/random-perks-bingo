@@ -56,9 +56,41 @@ class PerkListScreen(
     private var hovered = -1
     private var live: PerkStatusS2C? = null
     private var ticks = 0
+    private var readyOnly = false
+    private val names = mutableMapOf<String, String>()
+    private var sorted: List<PerkOptionData>? = null
+    private var filtered: List<PerkOptionData>? = null
+    private fun nameOf(id: String) = names.getOrPut(id) {
+        Component.translatable("random-perks-bingo.perk.$id.name").string
+    }
+
+    private fun visiblePerks(current: PlayerPerkList?): List<PerkOptionData> {
+        if (current == null) return emptyList()
+        val all = sorted ?: sortState.sort(current.perks, ::nameOf).also { sorted = it }
+        if (!readyOnly || current.uuid != selfUuid()) return all
+        return filtered ?: all.filter { available(current, it.id) }.also { filtered = it }
+    }
+
+    private fun invalidateCards() {
+        sorted = null
+        filtered = null
+        hovered = -1
+        maxScroll = 0
+        draggingScrollBar = false
+    }
+
+    private data class Arrow(val x: Int, val y: Int, val target: Int, val team: Boolean, val label: String) {
+        fun hit(mx: Double, my: Double) = mx >= x && mx < x + 15 && my >= y && my < y + TAB_HEIGHT
+    }
+    private val arrows = mutableListOf<Arrow>()
+    private fun filterLeft() = listLeft + listWidth - 86
+    private fun overFilter(x: Double, y: Double) =
+        x >= filterLeft() && x < listLeft + listWidth && y >= 24 && y < 39
+
 
     fun updateStatus(status: PerkStatusS2C) {
         live = live?.mergedWith(status) ?: status
+        filtered = null
     }
 
     fun updatePlayers(packet: PerkListS2C) {
@@ -104,6 +136,8 @@ class PerkListScreen(
     private fun selfUuid() = Minecraft.getInstance().player?.getUUID()
 
     override fun init() {
+        invalidateCards()
+        names.clear()
         listWidth = (width - 60).coerceAtMost(MAX_WIDTH)
         listLeft = (width - listWidth) / 2
         cardWidth = (listWidth - COL_GAP) / COLUMNS
@@ -160,6 +194,7 @@ class PerkListScreen(
 
     /** 上行队伍父 tab; 下行只显示当前队伍成员的名字 tab */
     private fun buildTabs() {
+        arrows.clear()
         teamTabs.clear()
         tabs.clear()
         if (players.isEmpty() || groups.isEmpty()) {
@@ -168,35 +203,35 @@ class PerkListScreen(
         }
         if (selectedTeam !in groups.indices) selectedTeam = 0
 
-        var x = listLeft
-        var y = TAB_TOP
-        for ((groupIndex, group) in groups.withIndex()) {
-            val tabWidth = font.width(group.name) + TAB_PAD * 2
-            if (x > listLeft && x + tabWidth > listLeft + listWidth) {
-                x = listLeft
-                y += TAB_HEIGHT + TAB_LINE_GAP
+        fun row(widths: List<Int>, index: Int, y: Int, team: Boolean, add: (Int, Int, Int) -> Unit) {
+            val page = TabPage.fit(widths, listWidth, TAB_GAP, index)
+            page.previous?.let { arrows.add(Arrow(listLeft, y, it, team, "<")) }
+            page.next?.let { arrows.add(Arrow(listLeft + listWidth - 15, y, it, team, ">")) }
+            var x = listLeft + page.inset
+            for (i in page.items) {
+                val w = widths[i].coerceAtMost(listWidth - 2 * page.inset)
+                add(i, x, w)
+                x += w + TAB_GAP
             }
-            teamTabs.add(TeamTab(groupIndex, x, y, tabWidth))
-            x += tabWidth + TAB_GAP
         }
+        row(groups.map { font.width(it.name) + TAB_PAD * 2 }, selectedTeam, TAB_TOP, true) { i, x, w ->
+            teamTabs.add(TeamTab(i, x, TAB_TOP, w))
+        }
+        val y = TAB_TOP + TAB_HEIGHT + TAB_LINE_GAP
+        val members = groups[selectedTeam].players
+        row(members.map { font.width(players[it].name) + 18 }, members.indexOf(selected), y, false) { i, x, w ->
+            tabs.add(TabBox(members[i], x, y, w))
+        }
+        listTop = y + TAB_HEIGHT + 8
+    }
 
-        var childY = y + TAB_HEIGHT + TAB_LINE_GAP
-        var childBottom = childY
-        val group = groups[selectedTeam]
-        x = listLeft
-        for (playerIndex in group.players) {
-            val player = players[playerIndex]
-            // 左侧预留头像位置: 4 + 8 + 2 + 右侧 4
-            val tabWidth = font.width(player.name) + 18
-            if (x > listLeft && x + tabWidth > listLeft + listWidth) {
-                x = listLeft
-                childY += TAB_HEIGHT + TAB_LINE_GAP
-            }
-            tabs.add(TabBox(playerIndex, x, childY, tabWidth))
-            childBottom = childY + TAB_HEIGHT
-            x += tabWidth + TAB_GAP
-        }
-        listTop = childBottom + 8
+    private fun select(team: Int, player: Int? = null) {
+        selectedTeam = team
+        val members = groups[team].players
+        selected = player ?: members.firstOrNull { players[it].uuid == selfUuid() } ?: members.first()
+        invalidateCards()
+        scrollOffset = 0
+        buildTabs()
     }
 
     private fun listBottom() = height - LIST_BOTTOM_MARGIN
@@ -224,11 +259,23 @@ class PerkListScreen(
         if (!viewingOther) {
             val summary = Component.translatable("random-perks-bingo.list.pending", ClientPerkNetworking.pendingChoices)
             live?.resonance?.let { summary.append("   ·   ").append(it) }
-            val label = font.fitLabel(summary.string, listWidth)
-            context.centeredText(font, label, width / 2, 28, ScreenStyle.TEXT_HIGHLIGHT)
-            if (mouseY in 24..39 && label != summary.string) {
+            val label = font.fitLabel(summary.string, filterLeft() - listLeft - 5)
+            context.text(font, label, listLeft, 28, ScreenStyle.TEXT_HIGHLIGHT)
+            val hover = overFilter(mouseX.toDouble(), mouseY.toDouble())
+            if (!hover && mouseY in 24..38 && label != summary.string) {
                 context.setTooltipForNextFrame(font, summary, mouseX, mouseY)
             }
+            context.fill(filterLeft(), 24, listLeft + listWidth, 39,
+                if (hover || readyOnly) ScreenStyle.CARD_BG_HOVER else ScreenStyle.CARD_BG)
+            val key = if (readyOnly) "ready_only" else "show_all"
+            context.centeredText(font, Component.translatable("random-perks-bingo.list.$key"),
+                filterLeft() + 43, 27, if (readyOnly) ScreenStyle.TEXT_HIGHLIGHT else ScreenStyle.TEXT_DESC)
+        }
+
+        for (a in arrows) {
+            val hover = a.hit(mouseX.toDouble(), mouseY.toDouble())
+            context.fill(a.x, a.y, a.x + 15, a.y + TAB_HEIGHT, if (hover) ScreenStyle.CARD_BG_HOVER else ScreenStyle.CARD_BG)
+            context.centeredText(font, a.label, a.x + 7, a.y + 3, ScreenStyle.TEXT_NAME)
         }
 
         for (tab in teamTabs) {
@@ -250,7 +297,7 @@ class PerkListScreen(
             }
             context.centeredText(
                 font,
-                group.name,
+                font.fitLabel(group.name.string, tab.width - 6),
                 tab.x + tab.width / 2,
                 tab.y + 3,
                 group.color,
@@ -278,20 +325,20 @@ class PerkListScreen(
             PlayerHeadRenderer.draw(context, players[tab.index].uuid, tab.x + 4, tab.y + 3)
             context.text(
                 font,
-                Component.literal(players[tab.index].name),
+                font.fitLabel(players[tab.index].name, tab.width - 18),
                 tab.x + 14,
                 tab.y + 3,
                 teamColor,
             )
         }
 
-        val perks = sortState.sort(current?.perks.orEmpty())
+        val perks = visiblePerks(current)
         if (perks.isEmpty()) {
             maxScroll = 0
             draggingScrollBar = false
             context.centeredText(
                 font,
-                Component.translatable("random-perks-bingo.list.empty"),
+                Component.translatable(if (!viewingOther && readyOnly) "random-perks-bingo.list.none_ready" else "random-perks-bingo.list.empty"),
                 width / 2, listTop + 12, ScreenStyle.TEXT_DIM,
             )
             super.extractRenderState(context, mouseX, mouseY, delta)
@@ -346,7 +393,7 @@ class PerkListScreen(
         // 悬停时显示完整状态和描述
         if (hovered in perks.indices) {
             val perk = perks[hovered]
-            val name = Component.translatable("random-perks-bingo.perk.${perk.id}.name").string
+            val name = nameOf(perk.id)
             val status = if (viewingOther) null else live?.entries?.get(perk.id)?.label?.string
             val desc = perkDescription(perk.id).string
             val detail = if (status == null) desc else "$status\n$desc"
@@ -405,7 +452,7 @@ class PerkListScreen(
         // 名称 (品质色) + 流派 (灰色)
         context.text(
             font,
-            font.fitLabel(Component.translatable("random-perks-bingo.perk.${perk.id}.name").string, cardWidth - 35),
+            font.fitLabel(nameOf(perk.id), cardWidth - 35),
             x + 30, y + 5, displayColor,
         )
         context.text(font, archetypeLabel, x + 30, y + 15, ScreenStyle.TEXT_DIM)
@@ -427,7 +474,7 @@ class PerkListScreen(
             if (mouseX in box[0].toDouble()..(box[0] + box[2]).toDouble() &&
                 mouseY in box[1].toDouble()..(box[1] + box[3]).toDouble()
             ) {
-                if (sortState.click(mode)) scrollOffset = 0
+                if (sortState.click(mode)) { invalidateCards(); scrollOffset = 0 }
                 return true
             }
         }
@@ -438,34 +485,25 @@ class PerkListScreen(
             return true
         }
 
-        // 点队伍父 tab 切换队伍 (默认选中该队的自己, 否则第一个队员)
+        if (players.getOrNull(selected)?.uuid == selfUuid() && overFilter(mouseX, mouseY)) {
+            readyOnly = !readyOnly
+            scrollOffset = 0
+            invalidateCards()
+            return true
+        }
+        arrows.firstOrNull { it.hit(mouseX, mouseY) }?.let {
+            if (it.team) select(it.target) else select(selectedTeam, groups[selectedTeam].players[it.target])
+            return true
+        }
         for (tab in teamTabs) {
-            if (mouseX in tab.x.toDouble()..(tab.x + tab.width).toDouble() &&
-                mouseY in tab.y.toDouble()..(tab.y + TAB_HEIGHT).toDouble()
-            ) {
-                if (selectedTeam != tab.groupIndex) {
-                    selectedTeam = tab.groupIndex
-                    val group = groups.getOrNull(selectedTeam)
-                    val self = selfUuid()
-                    selected = group?.players?.firstOrNull { players[it].uuid == self }
-                        ?: group?.players?.firstOrNull()
-                        ?: -1
-                    scrollOffset = 0
-                    buildTabs()
-                }
+            if (mouseX >= tab.x && mouseX < tab.x + tab.width && mouseY >= tab.y && mouseY < tab.y + TAB_HEIGHT) {
+                if (selectedTeam != tab.groupIndex) select(tab.groupIndex)
                 return true
             }
         }
-
-        // 点玩家子 tab 切换玩家
         for (tab in tabs) {
-            if (mouseX in tab.x.toDouble()..(tab.x + tab.width).toDouble() &&
-                mouseY in tab.y.toDouble()..(tab.y + TAB_HEIGHT).toDouble()
-            ) {
-                if (tab.index != selected) {
-                    selected = tab.index
-                    scrollOffset = 0
-                }
+            if (mouseX >= tab.x && mouseX < tab.x + tab.width && mouseY >= tab.y && mouseY < tab.y + TAB_HEIGHT) {
+                if (tab.index != selected) select(selectedTeam, tab.index)
                 return true
             }
         }
@@ -476,7 +514,7 @@ class PerkListScreen(
             mouseX >= listLeft && mouseX <= listLeft + listWidth &&
             mouseY >= listTop && mouseY <= listBottom()
         ) {
-            val perks = sortState.sort(current.perks)
+            val perks = visiblePerks(current)
             val x = mouseX - listLeft
             val y = mouseY - listTop + scrollOffset
             val col = (x / (cardWidth + COL_GAP)).toInt()
@@ -509,9 +547,11 @@ class PerkListScreen(
         return super.mouseReleased(event)
     }
 
+    private val wheel = WheelSteps()
+
     override fun mouseScrolled(mouseX: Double, mouseY: Double, horizontalAmount: Double, verticalAmount: Double): Boolean {
         if (maxScroll > 0) {
-            scrollOffset = (scrollOffset - (verticalAmount * 16).toInt()).coerceIn(0, maxScroll)
+            scrollOffset = (scrollOffset - wheel.take(verticalAmount * 16)).coerceIn(0, maxScroll)
             return true
         }
         return super.mouseScrolled(mouseX, mouseY, horizontalAmount, verticalAmount)

@@ -3,7 +3,6 @@ package com.randomperks.state
 import com.randomperks.RandomPerksMod
 import com.randomperks.game.PerkGrantService
 import com.randomperks.game.PerkSession
-import com.randomperks.game.RewindService
 import com.randomperks.hook.BingoCardAccess
 import com.randomperks.lifecycle.BingoLifecycle
 import com.randomperks.perk.PerkContext
@@ -15,141 +14,83 @@ import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents
 import net.minecraft.nbt.CompoundTag
-import net.minecraft.nbt.NbtIo
 import net.minecraft.nbt.ListTag
 import net.minecraft.nbt.StringTag
 import net.minecraft.server.MinecraftServer
 import net.minecraft.server.level.ServerPlayer
 import net.minecraft.world.level.storage.LevelResource
-import java.nio.file.Files
 import java.nio.file.Path
-import java.nio.file.StandardCopyOption
 import java.util.UUID
 
-/**
- * 词条状态的**跨重启持久化**。
- *
- * <h3>要解决的问题</h3>
- * [PerkStateManager] 是纯内存态。对局进行中服务器被关闭时, bingo 自己的对局存档还在
- * (重启后仍处于 PLAYING), 玩家的词条却全没了 —— 而且 bingo 只有在**状态真正变化**进入
- * PLAYING 时才会发 GAME_STARTED (见 `ScopedEvents.onEnter(..., requireChange = true)`),
- * 重启时它只是把存档里的状态原样重放一遍, 所以我们这边没有任何"重新开局"的信号。
- *
- * <h3>做法</h3>
- * <ul>
- *   <li>保存: 服务器停止前 (SERVER_STOPPING) 写一份 NBT 到存档目录; 对局中每 30 秒再兜底
- *       写一次, 这样即便进程被强杀, 最多也只丢 30 秒。</li>
- *   <li>读取: bingo 初始化完成 (BingoEvents.INIT) 后, 若存档里的对局仍处于进行中
- *       (LOADING / COUNTDOWN / PLAYING) 就把状态读回来; 否则说明那份文件是上一局的残留, 直接删掉。</li>
- *   <li>删除: 对局结束 / 重置 / 新开局时删除文件, 避免旧数据被套到下一局。</li>
- * </ul>
- *
- * <p>读回状态后, 玩家加入时补跑一次 `onRespawn` + `onPerkListChanged` ——
- * 属性修饰符 (临时修饰符不写进玩家存档) 这类效果需要重挂。
- *
- * <p>存档位置: `<世界目录>/random-perks-bingo-perks.nbt`。
- */
+/** 服务端首 tick 根据 Bingo 的局号读档；结算期间保留状态，允许继续游戏。 */
 object PerkStatePersistence {
-
     private const val FILE_NAME = "random-perks-bingo-perks.nbt"
-    private const val KEY_VERSION = "version"
-    private const val CURRENT_VERSION = 1
-
-    /** 写档时的服务器 tick。重启后 tickCount 从 0 重新计, 读档时用它把绝对 tick 换算回来。 */
-    private const val KEY_SAVED_AT_TICK = "saved_at_tick"
-
-    /** 兜底自动保存间隔 (tick): 30 秒 */
+    private const val CURRENT_VERSION = 2
     private const val AUTOSAVE_TICKS = 20 * 30
-
-    /** 本局是否在进行中 (由 bingo 生命周期维护; 服务器停止时据此决定存还是删) */
-    @Volatile
-    private var gameActive = false
-
-    /** 当前局 id; 同一个 id 再次收到 GAME_STARTED 说明是"继续游戏", 不删存档 */
-    private var currentGameId: UUID? = null
-
+    private var file: PerkSaveFile? = null
+    private var blockedGame: UUID? = null
     private var nextAutosaveTick = 0
-
-    /** 服务器启动后还没做首次检查 (INIT 只做标记, 真正恢复放到第一 tick, 见 [restoreIfGameRunning]) */
     private var pendingRestoreCheck = false
-
-    /** 从文件读回状态的玩家: 加入时补挂一次词条效果 */
     private val pendingApply = mutableSetOf<UUID>()
 
     fun register() {
-        // bingo 在服务器启动时先读回 BingoState, 之后才发 INIT。这里只打标记, 真正的恢复
-        // 放到第一 tick —— INIT 阶段 ServerHolder 有没有赋值取决于 SERVER_STARTED 监听器的
-        // 执行顺序, 跨 mod 并不保证。
-        // ★ 必须注册在 RewindService 之后: 它先反射拿到 BingoState, 本类要靠它判断对局是否还在进行
-        BingoEvents.INIT.register { pendingRestoreCheck = true }
-
+        BingoEvents.INIT.register {
+            file = null
+            blockedGame = null
+            pendingApply.clear()
+            pendingRestoreCheck = true
+        }
         BingoEvents.GAME_STARTED.register { event ->
-            // 同一局再次进入 PLAYING = 玩家选择了"继续游戏": 保留状态文件并继续自动保存
-            if (gameActive && currentGameId == event.id) return@register
-
-            currentGameId = event.id
-            gameActive = true
-            nextAutosaveTick = 0
-            deleteFile(ServerHolder.server)   // 新的一局: 丢掉上一局可能残留的文件
+            if (file?.gameId == event.id || blockedGame == event.id) return@register
+            blockedGame = null
+            pendingRestoreCheck = false
+            pendingApply.clear()
+            file = null
+            val server = ServerHolder.server ?: return@register
+            val path = statePath(server) ?: return@register
+            runCatching {
+                file = PerkSaveFile(path, event.id).also { it.startNew() }
+                nextAutosaveTick = 0
+            }.onFailure { RandomPerksMod.logger.error("[RandomPerks] cannot start save", it) }
         }
-        // GAME_ENDED 不清理: 玩家可能选择"继续游戏"; 真正的结束在 GAME_RESET / CLOSE
         BingoEvents.GAME_RESET.register {
-            currentGameId = null
-            onGameFinished()
+            pendingRestoreCheck = false
+            pendingApply.clear()
+            runCatching { file?.finish() }.onFailure { RandomPerksMod.logger.warn("[RandomPerks] save cleanup failed", it) }
+            file = null
         }
-        // 注意: CLOSE 在服务器停止时也会触发 (SERVER_STOPPED), 比 SERVER_STOPPING 晚 ——
-        // 不能在这里删文件, 否则刚存下来的状态会被清掉
-
-        ServerLifecycleEvents.SERVER_STOPPING.register { saveOrDelete() }
-
+        ServerLifecycleEvents.SERVER_STOPPING.register { write(it) }
         ServerTickEvents.END_SERVER_TICK.register { server ->
             if (pendingRestoreCheck) {
                 pendingRestoreCheck = false
                 restoreIfGameRunning(server)
             }
-            autosave(server)
-        }
-
-        ServerPlayConnectionEvents.JOIN.register { handler, _, _ ->
-            val player = handler.player
-            if (pendingApply.remove(player.uuid)) {
-                player.level().getServer().execute { applyPerks(player) }
+            if (file != null && server.tickCount >= nextAutosaveTick) {
+                nextAutosaveTick = server.tickCount + AUTOSAVE_TICKS
+                write(server)
             }
         }
-    }
-
-    private fun onGameFinished() {
-        if (!gameActive) return
-        gameActive = false
-        pendingApply.clear()
-        deleteFile(ServerHolder.server)
-    }
-
-    // ------------------------------------------------------------------
-    // save
-    // ------------------------------------------------------------------
-
-    private fun autosave(server: MinecraftServer) {
-        if (!gameActive) return
-        if (server.tickCount < nextAutosaveTick) return
-        nextAutosaveTick = server.tickCount + AUTOSAVE_TICKS
-        write(server)
-    }
-
-    private fun saveOrDelete() {
-        val server = ServerHolder.server ?: return
-        if (gameActive) write(server) else deleteFile(server)
+        ServerPlayConnectionEvents.JOIN.register { handler, _, _ ->
+            val player = handler.player
+            if (pendingApply.remove(player.uuid)) player.level().getServer().execute { applyPerks(player) }
+        }
     }
 
     private fun write(server: MinecraftServer) {
-        val path = statePath(server) ?: return
-        val root = CompoundTag()
-        root.putInt(KEY_VERSION, CURRENT_VERSION)
-        root.putBoolean("enabled", PerkSession.isEnabled())
-        root.putLong(KEY_SAVED_AT_TICK, server.tickCount.toLong())
+        val save = file ?: return
+        runCatching {
+            save.save(encode(save.gameId, server.tickCount, PerkSession.isEnabled(), PerkStateManager.all()))
+        }.onFailure { RandomPerksMod.logger.error("[RandomPerks] perk save failed", it) }
+    }
 
+    internal fun encode(gameId: UUID, tick: Int, enabled: Boolean, states: Collection<PlayerPerkState>): CompoundTag {
+        val root = CompoundTag()
+        root.putInt("version", CURRENT_VERSION)
+        root.putString("game_id", gameId.toString())
+        root.putBoolean("enabled", enabled)
+        root.putLong("saved_at_tick", tick.toLong())
         val players = ListTag()
-        for (state in PerkStateManager.all()) {
+        for (state in states) {
             if (!state.hasSavedData()) continue
             val entry = CompoundTag()
             entry.putString("uuid", state.uuid.toString())
@@ -196,170 +137,31 @@ object PerkStatePersistence {
         }
         root.put("players", players)
 
-        try {
-            val tmp = path.resolveSibling("${path.fileName}.tmp")
-            NbtIo.write(root, tmp)
-            Files.move(tmp, path, StandardCopyOption.REPLACE_EXISTING)
-        } catch (t: Throwable) {
-            RandomPerksMod.logger.warn("[RandomPerks] failed to save perk state", t)
-        }
+        return root
     }
 
-    // ------------------------------------------------------------------
-    // restore
-    // ------------------------------------------------------------------
+    internal data class Snapshot(val enabled: Boolean, val players: Map<UUID, PlayerPerkState>)
 
     private fun restoreIfGameRunning(server: MinecraftServer) {
-        val bingo = RewindService.currentBingoState()
-        if (bingo == null) {
-            RandomPerksMod.logger.warn("[RandomPerks] bingo state unavailable; keeping the perk state file")
-            return
-        }
-
-        // 对局没在运行: 这份文件属于上一局, 丢掉。
-        // LOADING / COUNTDOWN 的 status 是 STARTING, 进行中是 PLAYING。
-        // POSTGAME 也要恢复: 玩家可能从结算界面选择"继续游戏", 此时词条应保留。
-        val running = bingo.state.status
-        if (running != BingoGameStatus.STARTING &&
-            running != BingoGameStatus.PLAYING &&
-            running != BingoGameStatus.POSTGAME
-        ) {
-            deleteFile(server)
-            gameActive = false
-            return
-        }
-        gameActive = true
-
-        // 连线属于 Bingo 棋盘，即使旧存档没有词条 NBT 也要恢复基准。
+        val bingo = BingoCardAccess.current ?: return
+        if (bingo.state.status !in setOf(BingoGameStatus.STARTING, BingoGameStatus.PLAYING, BingoGameStatus.POSTGAME)) return
         BingoCardAccess.restoreLineBaselines(bingo)
-        // 同一局重启不会再发 GAME_STARTED。即使词条存档缺失，也要恢复检查点记录。
-        RewindService.afterRestart(running)
-        val path = statePath(server) ?: return
-        if (!Files.exists(path)) return
-
-        val root = try {
-            NbtIo.read(path)
-        } catch (t: Throwable) {
-            RandomPerksMod.logger.warn("[RandomPerks] failed to read perk state file", t)
-            return
-        } ?: return
-
-        try {
-            restore(server, root)
-        } catch (t: Throwable) {
-            RandomPerksMod.logger.error("[RandomPerks] failed to restore perk state", t)
+        val save = PerkSaveFile(statePath(server) ?: return, bingo.gameId)
+        val data = try {
+            save.load(server.tickCount)
+        } catch (e: Exception) {
+            blockedGame = bingo.gameId
+            RandomPerksMod.logger.error("[RandomPerks] restore failed, preserving files and suspending writes for this round", e)
             return
         }
-
+        file = save
         nextAutosaveTick = server.tickCount + AUTOSAVE_TICKS
-        currentGameId = bingo.gameId
+        if (data == null) return
+        // 验证全部玩家完成前不修改本局开关或任何玩家的状态。
+        PerkSession.restoreRound(data.enabled)
+        PerkStateManager.replaceAll(data.players)
         BingoLifecycle.onPerkStateRestored(bingo.gameId)
-        RandomPerksMod.logger.info(
-            "[RandomPerks] restored perk state for {} player(s) from the previous server run",
-            pendingApply.size,
-        )
-    }
-
-    private fun restore(server: MinecraftServer, root: CompoundTag) {
-        PerkSession.restoreRound(root.getBooleanOr("enabled", false))
-
-        // 上一进程写档时的 tick; 老存档没有这个字段, -1 表示按原值使用 (不换算)
-        val savedAtTick = root.getLongOr(KEY_SAVED_AT_TICK, -1L)
-
-        val players = root.getListOrEmpty("players")
-        for (i in 0 until players.size) {
-            val entry = players.getCompoundOrEmpty(i)
-            val uuid = runCatching { UUID.fromString(entry.getStringOr("uuid", "")) }.getOrNull() ?: continue
-
-            val state = PerkStateManager.getOrCreate(uuid)
-            state.reset()
-
-            val pending = entry.getListOrEmpty("pending")
-            for (j in 0 until pending.size) {
-                val inner = pending.getListOrEmpty(j)
-                val offer = ArrayList<String>(inner.size)
-                for (k in 0 until inner.size) {
-                    val id = inner.getStringOr(k, "")
-                    if (id.isNotEmpty()) offer.add(id)
-                }
-                if (offer.isNotEmpty()) state.pendingOffers.add(offer)
-            }
-
-            // 候选规则与 pendingOffers 对齐; 旧存档没有该字段 → 全部按普通机会处理
-            val kinds = entry.getListOrEmpty("pendingOfferKinds")
-            for (j in 0 until kinds.size) {
-                val kind = runCatching { OfferKind.valueOf(kinds.getStringOr(j, "")) }
-                    .getOrNull() ?: OfferKind.NORMAL
-                state.pendingOfferKinds.add(kind)
-            }
-            while (state.pendingOfferKinds.size < state.pendingOffers.size) {
-                state.pendingOfferKinds.add(OfferKind.NORMAL)
-            }
-            while (state.pendingOfferKinds.size > state.pendingOffers.size) {
-                state.pendingOfferKinds.removeAt(state.pendingOfferKinds.lastIndex)
-            }
-
-            val owned = entry.getListOrEmpty("owned")
-            for (j in 0 until owned.size) {
-                val id = owned.getStringOr(j, "")
-                val perk = PerkRegistry.byId(id) ?: continue
-                state.ownedPerks.add(perk)
-            }
-
-            val used = entry.getListOrEmpty("used")
-            for (j in 0 until used.size) {
-                val id = used.getStringOr(j, "")
-                if (id.isNotEmpty()) state.usedPerks.add(id)
-            }
-
-            // 新格式: 按获得顺序保存 PERK/TRAIT; 旧存档没有该字段 → 全是普通机会
-            val order = entry.getListOrEmpty("pendingOrder")
-            if (order.size > 0) {
-                for (j in 0 until order.size) {
-                    runCatching { ChoiceKind.valueOf(order.getStringOr(j, "")) }
-                        .getOrNull()?.let { state.pendingOrder.add(it) }
-                }
-            } else {
-                repeat(state.pendingOffers.size) { state.pendingOrder.add(ChoiceKind.PERK) }
-            }
-            // 上一版临时格式的 pendingTraits: 追加为特质机会
-            repeat(entry.getIntOr("pendingTraits", 0)) { state.pendingOrder.add(ChoiceKind.TRAIT) }
-            // 保证 PERK 数量和 pendingOffers 对齐
-            val perkOrderCount = state.pendingOrder.count { it == ChoiceKind.PERK }
-            if (perkOrderCount < state.pendingOffers.size) {
-                repeat(state.pendingOffers.size - perkOrderCount) { state.pendingOrder.add(ChoiceKind.PERK) }
-            } else if (perkOrderCount > state.pendingOffers.size) {
-                var remove = perkOrderCount - state.pendingOffers.size
-                for (i in state.pendingOrder.indices.reversed()) {
-                    if (remove <= 0) break
-                    if (state.pendingOrder[i] == ChoiceKind.PERK) {
-                        state.pendingOrder.removeAt(i)
-                        remove--
-                    }
-                }
-            }
-            val useCounts = entry.getCompoundOrEmpty("useCounts")
-            for (key in useCounts.keySet()) {
-                state.useCounts[key] = useCounts.getIntOr(key, 0)
-            }
-
-            val cooldowns = entry.getCompoundOrEmpty("cooldowns")
-            for (key in cooldowns.keySet()) {
-                state.cooldowns[key] = cooldowns.getLongOr(key, 0L)
-            }
-
-            val memory = entry.getCompoundOrEmpty("memory")
-            for (key in memory.keySet()) {
-                state.memory[key] = memory.getStringOr(key, "")
-            }
-            state.rebaseTimers(savedAtTick, server.tickCount)
-
-            if (!state.hasSavedData()) PerkStateManager.forget(uuid)
-            if (state.ownedPerks.isNotEmpty() || state.pendingOrder.isNotEmpty()) {
-                pendingApply.add(uuid)
-            }
-        }
-
+        pendingApply.addAll(data.players.keys)
         // 服务器刚启动, 通常没有在线玩家; 万一有, 直接补挂
         for (uuid in pendingApply.toList()) {
             val player = server.playerList.getPlayer(uuid) ?: continue
@@ -405,12 +207,50 @@ object PerkStatePersistence {
         null
     }
 
-    private fun deleteFile(server: MinecraftServer?) {
-        val path = server?.let { statePath(it) } ?: return
-        try {
-            Files.deleteIfExists(path)
-        } catch (t: Throwable) {
-            RandomPerksMod.logger.warn("[RandomPerks] failed to delete the perk state file", t)
+    internal fun decode(root: CompoundTag, gameId: UUID, tick: Int): Snapshot {
+        val version = root.getInt("version").orElseThrow()
+        if (version !in 1..CURRENT_VERSION) throw IncompatibleSave("Unsupported perk version $version")
+        if (version >= 2 || root.contains("game_id")) {
+            val stored = UUID.fromString(root.getString("game_id").orElseThrow())
+            if (stored != gameId) throw IncompatibleSave("Perks belong to $stored instead of $gameId")
         }
+        val savedAt = if (version == 1) root.getLongOr("saved_at_tick", -1L) else root.getLong("saved_at_tick").orElseThrow()
+        val players = linkedMapOf<UUID, PlayerPerkState>()
+        for (entry in root.getList("players").orElseThrow()) {
+            require(entry is CompoundTag)
+            val uuid = UUID.fromString(entry.getString("uuid").orElseThrow())
+            val state = PlayerPerkState(uuid)
+            require(players.put(uuid, state) == null) { "Duplicate player $uuid" }
+            fun strings(key: String): List<String> {
+                if (version == 1 && !entry.contains(key)) return emptyList()
+                return entry.getList(key).orElseThrow().map { (it as StringTag).asString().orElseThrow() }
+            }
+            // 旧候选保留槽位；已移除定义在下次打开时由 repairHead 按保底规则补位。
+            for (group in entry.getList("pending").orElseThrow()) {
+                require(group is ListTag && group.size in 1..3)
+                state.pendingOffers.add(group.map { (it as StringTag).asString().orElseThrow() })
+            }
+            val kinds = strings("pendingOfferKinds").map(OfferKind::valueOf)
+            if (version == 1 && kinds.isEmpty()) repeat(state.pendingOffers.size) { state.pendingOfferKinds.add(OfferKind.NORMAL) }
+            else state.pendingOfferKinds.addAll(kinds)
+            val order = strings("pendingOrder").map(ChoiceKind::valueOf)
+            if (version == 1 && order.isEmpty()) repeat(state.pendingOffers.size) { state.pendingOrder.add(ChoiceKind.PERK) }
+            else state.pendingOrder.addAll(order)
+            if (version == 1) repeat(entry.getIntOr("pendingTraits", 0).coerceIn(0, 13)) { state.pendingOrder.add(ChoiceKind.TRAIT) }
+            require(state.pendingOffers.size == state.pendingOfferKinds.size &&
+                state.pendingOffers.size == state.pendingOrder.count { it == ChoiceKind.PERK })
+            strings("owned").distinct().mapNotNullTo(state.ownedPerks, PerkRegistry::byId)
+            state.usedPerks.addAll(strings("used") - PerkRegistry.RETIRED_ID)
+            fun compound(key: String) = if (version == 1 && !entry.contains(key)) CompoundTag()
+                else entry.getCompound(key).orElseThrow()
+            val uses = compound("useCounts")
+            for (id in uses.keySet() - PerkRegistry.RETIRED_ID) state.useCounts[id] = uses.getInt(id).orElseThrow()
+            val cooldowns = compound("cooldowns")
+            for (id in cooldowns.keySet() - PerkRegistry.RETIRED_ID) state.cooldowns[id] = cooldowns.getLong(id).orElseThrow()
+            val memory = compound("memory")
+            for (id in memory.keySet()) state.memory[id] = memory.getString(id).orElseThrow()
+            state.rebaseTimers(savedAt, tick)
+        }
+        return Snapshot(root.getBoolean("enabled").orElseThrow(), players.filterValues { it.hasSavedData() })
     }
 }

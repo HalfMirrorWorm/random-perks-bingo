@@ -86,7 +86,7 @@ class PerkStatsTest {
     }
 
     @Test
-    fun `restart preserves the display marker while rewind allows a new decision`() {
+    fun `restart preserves the display marker while clearing it allows a new decision`() {
         enqueue()
         data.recordDisplay(state, original)
         val saved = Json.encodeToString(StatsFile.serializer(), StatsFile(data))
@@ -154,7 +154,7 @@ class PerkStatsTest {
         PerkStatsService.recordPicked(state, trait.id)
         state.consumeTraitChoice()
         PerkStatsService.recordDisplay(state, listOf(perk.id))
-        assertTrue(PerkOfferService.claimOffer(state, perk))
+        PerkOfferService.claimOffer(state, perk)
 
         val entries = PerkStatsService.entries()
         assertEquals(2, PerkStatsService.totalPicked())

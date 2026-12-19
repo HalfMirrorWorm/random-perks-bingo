@@ -6,7 +6,7 @@ import com.randomperks.state.PlayerPerkState
 /**
  * "屏蔽"特质: 玩家选定一个流派后, 之后的普通词条选择不再出现该流派词条。
  *
- * <p>选择存在 [PlayerPerkState.memory], 随存档持久化, 也会被"逆转时间"快照回退。
+ * <p>选择存在 [PlayerPerkState.memory], 随存档持久化。
  */
 object PerkExclusion {
 

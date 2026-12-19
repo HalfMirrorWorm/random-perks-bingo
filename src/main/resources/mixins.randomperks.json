@@ -62,7 +62,6 @@
     "FishingLootMixin",
     "FishingEnchantMixin",
     "BoneMealFlowerMixin",
-    "WorldBlockChangeMixin",
     "MinerWristMixin",
     "OldMinerMixin",
     "BreakDecisionMixin",

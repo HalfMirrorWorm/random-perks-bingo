@@ -55,7 +55,7 @@ internal class RecapRecorder(
         }
         teams = (saved?.teams.orEmpty() + currentTeams).distinctBy { it.id }
 
-        // Bingo 的累计用时扣除了关服和结算等待。旧档或回溯后的计时可能小于已记录的事件。
+        // Bingo 的累计用时扣除了关服和结算等待。旧档的计时可能小于已记录的事件。
         val lastSecond = maxOf(picks.lastOrNull()?.seconds ?: 0, captures.lastOrNull()?.seconds ?: 0)
         clockOrigin = now() - maxOf(elapsedMillis, lastSecond * 1000L)
         startedAt = saved?.startedAt ?: clockOrigin

@@ -44,9 +44,6 @@ object AutoBridgeClient {
 
     private const val PERK_ID = "swift_auto_bridge"
 
-    /** 起跳初速度约 0.42。低于此的向上速度 (碰撞挤出、击退残余) 仍然铺路。 */
-    private const val JUMP_VELOCITY = 0.2
-
     fun register() {
         // START_CLIENT_TICK: 早于本 tick 的实体物理, 放下的方块当场就能参与碰撞
         ClientTickEvents.START_CLIENT_TICK.register { client -> tick(client) }
@@ -58,11 +55,7 @@ object AutoBridgeClient {
         val interaction = client.gameMode ?: return
 
         if (!ClientPerkFlags.has(PERK_ID)) return
-        if (player.isSpectator || player.abilities.flying) return
-        if (player.isFallFlying || player.getVehicle() != null) return
-        if (player.isInLava || player.isSwimming) return
-        if (player.deltaMovement.y > JUMP_VELOCITY) return
-        if (!player.mainHandItem.`is`(Items.COBBLESTONE)) return
+        if (!AutoBridgePlan.canBridge(player)) return
 
         val velocity = player.deltaMovement
         val targets = AutoBridgePlan.targets(player.x, player.y, player.z, velocity.x, velocity.z)

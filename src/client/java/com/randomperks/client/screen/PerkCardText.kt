@@ -42,10 +42,14 @@ fun catalogColumns(width: Int, longestName: Int): Int =
         else -> 3
     }
 
-fun matchesPerk(query: String, name: String, description: String, id: String): Boolean =
-    query.isBlank() || name.contains(query.trim(), true) || description.contains(query.trim(), true) ||
-        id.contains(query.trim(), true) ||
-        com.randomperks.client.compat.PinyinTable.matches(name, query.trim().lowercase(), perkName = true)
+class CatalogEntry(val name: String, val description: String, private val id: String) {
+    private val pinyin = com.randomperks.client.compat.PinyinTable.index(name, perkName = true)
+    fun matches(query: String): Boolean {
+        val term = query.trim().lowercase()
+        return term.isEmpty() || name.contains(term, true) || description.contains(term, true) ||
+            id.contains(term, true) || pinyin.matches(term)
+    }
+}
 
 enum class CatalogFilter(val key: String) {
     ALL("any"), OWNED("owned"), MISSING("missing"), ACTIVE("active"), CLEANSE("cleanse");

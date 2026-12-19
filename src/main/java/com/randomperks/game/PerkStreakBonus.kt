@@ -14,7 +14,7 @@ import net.minecraft.server.level.ServerPlayer
  * "专研"特质: 选定一个流派后, 每选择 3 个该流派词条,
  * 下一次普通三选一保底出现一个该流派的紫色或金色词条。
  *
- * <p>进度/待触发/当前机会三个标记都存在 [PlayerPerkState.memory], 随存档和逆转时间快照持久化。
+ * <p>进度/待触发/当前机会三个标记都存在 [PlayerPerkState.memory], 随存档持久化。
  * 触发时优先修改**下一次打开的普通机会** (包括已经生成、尚未打开的候选), 而不是只影响之后新发的机会。
  */
 object PerkStreakBonus {
@@ -22,10 +22,10 @@ object PerkStreakBonus {
     const val PERK_ID = "trait_12"
 
     private const val ARCHETYPE_KEY = "streak_archetype"
-    private const val PROGRESS_KEY = "streak_progress"
+    internal const val PROGRESS_KEY = "streak_progress"
     private const val NEXT_KEY = "streak_pending"
     private const val CURRENT_KEY = "streak_current"
-    private const val REQUIRED_PICKS = 3
+    internal const val REQUIRED_PICKS = 3
 
     fun archetype(state: PlayerPerkState): PerkArchetype? {
         val name = state.memory[ARCHETYPE_KEY] ?: return null

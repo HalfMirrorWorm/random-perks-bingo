@@ -10,13 +10,13 @@ class PerkTimerTest {
     private val state = PlayerPerkState(UUID.randomUUID())
 
     @Test
-    fun `supplies keep thirty seconds even after countdown and block restoration`() {
+    fun `supplies keep thirty seconds when the new server has a different tick`() {
         val keys = listOf(
             "seeker_supply_line", "seeker_ender_supply", "seeker_ender_cache",
             "seeker_alchemist", "artisan_enchanter",
         )
         for (key in keys) state.cooldowns[key] = 12_600L
-        // 检查点后过了 5 分钟，另有 200 tick 倒计时和 54 tick 方块恢复。
+        // 重启后按新服务器 tick 重新计算到期时刻。
         val now = 18_254
         state.rebaseTimers(savedAtTick = 12_000L, currentTick = now)
         for (key in keys) assertEquals(600L, state.cooldowns.getValue(key) - now, key)
@@ -64,7 +64,7 @@ class PerkTimerTest {
     }
 
     @Test
-    fun `a restart followed by rewind preserves time already spent waiting for arrows`() {
+    fun `another restart preserves time already spent waiting for arrows`() {
         state.memory["homing_quiver_tick"] = "10200"
         state.cooldowns["seeker_supply_line"] = 12_600L
         state.rebaseTimers(12_000L, 20)

@@ -10,7 +10,7 @@ import com.randomperks.recap.RecapService
 /**
  * "反制"特质: 消耗一次充能, 无效化其他玩家下一次对你施加的负面词条效果。
  *
- * <p>充能存在 [PlayerPerkState.memory], 随存档持久化, 也会被"逆转时间"快照回退。
+ * <p>充能存在 [PlayerPerkState.memory], 随存档持久化。
  * 只负责判定与通知; 真正的中止由各负面词条在效果生效前调用 [tryCounter] 完成。
  */
 object PerkCounterService {
@@ -27,7 +27,7 @@ object PerkCounterService {
         state.memory.remove(ARMED_KEY)
     }
 
-    private fun isArmed(state: PlayerPerkState): Boolean = state.memory[ARMED_KEY] == "1"
+    internal fun isArmed(state: PlayerPerkState): Boolean = state.memory[ARMED_KEY] == "1"
 
     /**
      * 检查 [target] 是否反制了 [source] 的这次负面效果。

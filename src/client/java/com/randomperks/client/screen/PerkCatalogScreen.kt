@@ -53,7 +53,7 @@ class PerkCatalogScreen(
     private var tabColumns = 1
     private var listTop = 0
     private lateinit var search: EditBox
-    private val labels = mutableMapOf<String, Pair<String, String>>()
+    private val labels = mutableMapOf<String, CatalogEntry>()
 
     private var listLeft = 0
     private var listWidth = 0
@@ -74,10 +74,10 @@ class PerkCatalogScreen(
         listLeft = (width - listWidth) / 2
         labels.clear()
         for (perk in allPerks) {
-            labels[perk.id] = Component.translatable("random-perks-bingo.perk.${perk.id}.name").string to
-                perkDescription(perk.id).string
+            val name = Component.translatable("random-perks-bingo.perk.${perk.id}.name").string
+            labels[perk.id] = CatalogEntry(name, perkDescription(perk.id).string, perk.id)
         }
-        columns = catalogColumns(listWidth, labels.values.maxOfOrNull { font.width(it.first) } ?: 0)
+        columns = catalogColumns(listWidth, labels.values.maxOfOrNull { font.width(it.name) } ?: 0)
         cardWidth = (listWidth - COL_GAP * (columns - 1)) / columns
         val wanted = tabs.maxOf { font.width(tabName(it)) } + 10
         val capacity = (listWidth / wanted).coerceAtLeast(1)
@@ -86,7 +86,7 @@ class PerkCatalogScreen(
         listTop = TABS_TOP + rows * (TAB_HEIGHT + 2) + 4
 
         val label = Component.translatable("random-perks-bingo.catalog.search")
-        search = EditBox(font, listLeft, SEARCH_Y, (listWidth - 94).coerceAtLeast(60), 18, label)
+        search = EditBox(font, listLeft, SEARCH_Y, (listWidth - 115).coerceAtLeast(60), 18, label)
         search.setMaxLength(64)
         search.setHint(label)
         search.value = query
@@ -95,16 +95,21 @@ class PerkCatalogScreen(
             refreshResults()
         }
         addRenderableWidget(search)
+        addRenderableWidget(net.minecraft.client.gui.components.Button.builder(Component.literal("×")) {
+            search.value = ""
+            setFocused(search)
+        }.bounds(listLeft + listWidth - 112, SEARCH_Y, 18, 18)
+            .tooltip(net.minecraft.client.gui.components.Tooltip.create(Component.translatable("random-perks-bingo.catalog.clear")))
+            .build())
         refreshResults()
     }
 
     private fun refreshResults() {
         results = sortState.sort(allPerks.filter {
-            val (name, description) = labels.getValue(it.id)
             (selectedArchetype == null || ScreenStyle.archetype(it.archetypeOrdinal) == selectedArchetype) &&
                 filter.accepts(it.id, it.id in ownedIds, it.storable) &&
-                matchesPerk(query, name, description, it.id)
-        })
+                labels.getValue(it.id).matches(query)
+        }) { labels.getValue(it).name }
         scrollOffset = 0
         maxScroll = 0
         draggingScrollBar = false
@@ -232,8 +237,8 @@ class PerkCatalogScreen(
         // 悬停时显示完整名称和描述
         if (hovered in perks.indices) {
             val perk = perks[hovered]
-            val (name, description) = labels.getValue(perk.id)
-            context.setTooltipForNextFrame(font, font.perkTooltip(name, description, width), mouseX, mouseY)
+            val label = labels.getValue(perk.id)
+            context.setTooltipForNextFrame(font, font.perkTooltip(label.name, label.description, width), mouseX, mouseY)
         }
 
         super.extractRenderState(context, mouseX, mouseY, delta)
@@ -260,7 +265,7 @@ class PerkCatalogScreen(
         // 名称 + 流派
         context.text(
             font,
-            font.fitLabel(labels.getValue(perk.id).first, cardWidth - 32),
+            font.fitLabel(labels.getValue(perk.id).name, cardWidth - 32),
             x + 27, y + 5,
             if (owned) displayColor else LOCKED_NAME,
         )
@@ -339,9 +344,11 @@ class PerkCatalogScreen(
         return super.mouseReleased(event)
     }
 
+    private val wheel = WheelSteps()
+
     override fun mouseScrolled(mouseX: Double, mouseY: Double, horizontalAmount: Double, verticalAmount: Double): Boolean {
         if (maxScroll > 0) {
-            scrollOffset = (scrollOffset - (verticalAmount * 16).toInt()).coerceIn(0, maxScroll)
+            scrollOffset = (scrollOffset - wheel.take(verticalAmount * 16)).coerceIn(0, maxScroll)
             return true
         }
         return super.mouseScrolled(mouseX, mouseY, horizontalAmount, verticalAmount)

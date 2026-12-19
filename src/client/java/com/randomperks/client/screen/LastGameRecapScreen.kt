@@ -106,11 +106,13 @@ class LastGameRecapScreen(
         context.centeredText(font, hint, width / 2, height - 18, 0xFF888888.toInt())
     }
 
+    private val wheel = WheelSteps()
+
     override fun mouseScrolled(mouseX: Double, mouseY: Double, horizontalAmount: Double, verticalAmount: Double): Boolean {
         val visible = ((height - CONTENT_BOTTOM_MARGIN - CONTENT_TOP) / ROW_HEIGHT).coerceAtLeast(1)
         val maxScroll = (rows.size - visible).coerceAtLeast(0)
         if (maxScroll == 0) return false
-        scroll = (scroll - verticalAmount.toInt() * 2).coerceIn(0, maxScroll)
+        scroll = (scroll - wheel.take(verticalAmount * 2)).coerceIn(0, maxScroll)
         return true
     }
 
@@ -138,7 +140,7 @@ class LastGameRecapScreen(
             add(Row(Component.translatable("random-perks-bingo.recap.player_header",
                 first.playerName, team?.name ?: first.teamId).string, team?.color ?: ScreenStyle.TEXT_NAME, true))
             for (entry in group.sortedByDescending { it.uses + it.triggers }) {
-                val name = Component.translatable("random-perks-bingo.perk.${entry.perkId}.name")
+                val name = PerkRegistry.historyName(entry.perkId)
                 val key = when {
                     entry.uses == 0 -> "triggers"
                     entry.triggers == 0 -> "uses"
@@ -176,8 +178,8 @@ class LastGameRecapScreen(
             )
 
             for (pick in byPlayer.getValue(player.playerUuid).sortedBy { it.seconds }) {
-                val perkName = Component.translatable("random-perks-bingo.perk.${pick.perkId}.name").string
-                val rarity = PerkRegistry.byId(pick.perkId)?.rarity
+                val perkName = PerkRegistry.historyName(pick.perkId).string
+                val rarity = PerkRegistry.historyRarity(pick.perkId)
                     ?.let { Component.translatable("random-perks-bingo.rarity.${it.name.lowercase()}").string }
                     ?: "?"
                 rows += Row("    ${formatTime(pick.seconds)}  $perkName ($rarity)", 0xFFDDDDDD.toInt())

@@ -515,4 +515,47 @@ class PerkRollServiceTest {
         assertTrue(!state.hasSavedData())
         assertTrue(PerkStateManager.all().isEmpty())
     }
+
+    @Test fun `refresh and reopen keep the last specialization or streak candidate`() {
+        for (streak in listOf(false, true)) {
+            val state = newState()
+            state.enqueue(PurpleA, BlueB, BlueC)
+            if (streak) {
+                state.ownedPerks.add(TraitPerks.ArchetypeStreak)
+                PerkStreakBonus.setArchetype(state, PurpleA.archetype)
+                state.memory["streak_current"] = "1"
+            } else PerkRollBias.set(state, PurpleA.archetype)
+            assertTrue(com.randomperks.game.PerkRefreshService.replaceHead(state))
+            val fresh = state.currentOffer()!!
+            assertTrue(PurpleA.id in fresh)
+            repeat(5) {
+                PerkOfferService.applyGuarantees(state)
+                assertEquals(fresh, state.currentOffer())
+            }
+        }
+    }
+
+    @Test fun `exhaustion leaves high roll current without consuming a refresh`() {
+        val state = newState()
+        state.enqueue(GoldA)
+        state.enqueue(BlueA, BlueB, BlueC)
+        state.enqueue(BlueD, PurpleA)
+        PerkHighRarityOffer.markCurrent(state)
+        assertTrue(!com.randomperks.game.PerkRefreshService.replaceHead(state))
+        assertTrue(PerkHighRarityOffer.isCurrentHigh(state))
+        assertEquals(listOf(GoldA.id), state.currentOffer())
+    }
+
+    @Test fun `public cards reused until a charge changes and personal roster ignores charge changes`() {
+        val state = newState()
+        state.ownedPerks.add(TraitPerks.ChoiceTransfer)
+        val other = state.cardSnapshot(1, false)
+        val own = state.cardSnapshot(1, true)
+        assertTrue(other === state.cardSnapshot(2, false))
+        state.usedPerks.add(TraitPerks.ChoiceTransfer.id)
+        assertEquals(0, state.cardSnapshot(3, false).single().second)
+        assertTrue(own === state.cardSnapshot(3, true))
+        state.reset()
+        assertTrue(state.cardSnapshot(3, false).isEmpty())
+    }
 }

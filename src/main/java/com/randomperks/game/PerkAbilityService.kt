@@ -20,6 +20,13 @@ object PerkAbilityService {
     /** "每段离地只允许一次"标记 (落地/重生时复位) */
     private const val DOUBLE_JUMP_USED_KEY = "double_jump_used"
 
+    internal fun doubleJumpBlocked(player: ServerPlayer, state: com.randomperks.state.PlayerPerkState): String? = when {
+        player.onGround() -> "air"
+        state.memory[DOUBLE_JUMP_USED_KEY] == "1" -> "land"
+        player.isInWater || player.isFallFlying || player.vehicle != null -> "inactive"
+        else -> null
+    }
+
     /**
      * 处理客户端发来的二段跳请求。
      * 服务端验证: 持有词条 / 在空中 / 未滑翔 / 未骑乘 / 本段离地未用过。
@@ -30,13 +37,8 @@ object PerkAbilityService {
             clearDoubleJumpUsed(player)
             return
         }
-        if (player.isInWater) return  // 水中不可用 (否则等于水中跳跃)
-        if (player.isFallFlying) return      // 滑翔中不可用 (堵住"无限飞行"路径)
-        if (player.getVehicle() != null) return  // 骑乘中不可用 (空格属于载具)
-
         val state = PerkStateManager.get(player.uuid) ?: return
-        if (!state.hasPerk(DOUBLE_JUMP_PERK_ID)) return
-        if (state.memory[DOUBLE_JUMP_USED_KEY] == "1") return  // 每段离地只允许一次
+        if (!state.hasPerk(DOUBLE_JUMP_PERK_ID) || doubleJumpBlocked(player, state) != null) return
 
         state.memory[DOUBLE_JUMP_USED_KEY] = "1"
         RecapService.recordTrigger(player, DOUBLE_JUMP_PERK_ID)

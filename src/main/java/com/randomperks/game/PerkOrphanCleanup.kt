@@ -9,7 +9,7 @@ import net.minecraft.world.entity.ai.attributes.Attributes
 /**
  * 清理"跨局残留"的属性修饰符与无限药水效果。
  *
- * <p>对局结束时 [com.randomperks.lifecycle.BingoLifecycle.clearAllPerkState] 只会对**在线**玩家
+ * <p>对局结束时 [com.randomperks.lifecycle.BingoLifecycle] 只会对**在线**玩家
  * 执行 `onRemove`；如果某人当时离线，`PerkEffects.setAttribute` 写入玩家存档的永久修饰符
  * （以及无限时长的词条效果）会留到下一局。这里在玩家加入、开局/重置时按"当前没有任何词条"
  * 的前提兜底清除。

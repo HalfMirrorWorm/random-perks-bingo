@@ -10,7 +10,6 @@ import com.randomperks.perk.PerkContext
 import com.randomperks.perk.PerkDefinition
 import com.randomperks.perk.PerkRarity
 import com.randomperks.perk.PerkRegistry
-import com.randomperks.perk.content.MythicPerks
 import com.randomperks.perk.content.TraitPerks
 import com.randomperks.roll.PerkExclusion
 import com.randomperks.roll.PerkRollBias
@@ -76,15 +75,7 @@ object PerkOfferService {
                     PerkGrantService.notifyChoices(player)
                     continue
                 }
-                // 修复失效卡片后再应用专研，避免回放获得的同流派词条误占保底。
-                if (state.currentOfferKind() == OfferKind.NORMAL &&
-                    (PerkStreakBonus.isPending(state) || PerkStreakBonus.isCurrent(state))) {
-                    val current = state.currentOffer().orEmpty().mapNotNull { PerkRegistry.byId(it) }.toMutableList()
-                    if (PerkStreakBonus.applyToOffer(state, current)) {
-                        state.pendingOffers[0] = current.map { it.id }
-                    }
-                }
-                PerkRollBias.ensureSpecialization(state, 0)
+                applyGuarantees(state)
                 val options = state.currentOffer().orEmpty().mapNotNull { PerkRegistry.byId(it) }
 
                 PerkNetworking.sendOffer(
@@ -98,6 +89,18 @@ object PerkOfferService {
             }
             null -> return
         }
+    }
+
+    internal fun applyGuarantees(state: PlayerPerkState) {
+        // 修复失效卡片后再应用专研，避免回放获得的同流派词条误占保底。
+        if (state.currentOfferKind() == OfferKind.NORMAL &&
+            (PerkStreakBonus.isPending(state) || PerkStreakBonus.isCurrent(state))) {
+            val current = state.currentOffer().orEmpty().mapNotNull { PerkRegistry.byId(it) }.toMutableList()
+            if (PerkStreakBonus.applyToOffer(state, current)) {
+                state.pendingOffers[0] = current.map { it.id }
+            }
+        }
+        PerkRollBias.ensureSpecialization(state, 0)
     }
 
     /** 下发剩余特质列表 (每次特质选择都从 13 条里挑一条, 已拥有的不再出现) */
@@ -172,10 +175,7 @@ object PerkOfferService {
             return
         }
 
-        if (!claimOffer(state, perk)) {
-            player.sendSystemMessage(RewindService.unavailableMessage(), true)
-            return
-        }
+        claimOffer(state, perk)
         com.randomperks.recap.RecapService.recordPerkPick(player, perk.id)
         perk.onAcquire(PerkContext(player, state))
         // 词条列表已变化: 触发"同流派联动"类词条的即时重算
@@ -217,15 +217,12 @@ object PerkOfferService {
         )
     }
 
-    /** 逆转时间必须立即生效，检查点就绪前保留原候选、保底和待选次数。 */
-    internal fun claimOffer(state: PlayerPerkState, perk: PerkDefinition): Boolean {
-        if (perk === MythicPerks.TimeRewind && !RewindService.canBegin) return false
+    internal fun claimOffer(state: PlayerPerkState, perk: PerkDefinition) {
         PerkStatsService.recordPicked(state, perk.id)
         state.consumeOffer()
         PerkHighRarityOffer.clearCurrent(state)
         PerkStreakBonus.clearCurrent(state)
         state.ownedPerks.add(perk)
-        return true
     }
 
     // 只缓存能改变卡片或分组的字段，避免定时刷新重复创建物品图标。
@@ -243,9 +240,7 @@ object PerkOfferService {
         val previous = state.listMembers
         val members = online.map { other ->
             val owner = PerkStateManager.get(other.uuid)
-            val cards = owner?.ownedPerks?.map {
-                it.id to if (other === player) 0 else owner.usesRemaining(it)
-            }.orEmpty()
+            val cards = owner?.cardSnapshot(server.tickCount, other === player).orEmpty()
             Member(other.uuid, other.name.string, other.team?.name, cards)
         }
         if (update && previous == members) {

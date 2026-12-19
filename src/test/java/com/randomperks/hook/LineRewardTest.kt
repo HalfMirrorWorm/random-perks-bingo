@@ -102,7 +102,7 @@ class LineRewardTest {
     }
 
     @Test
-    fun `rewind replaces later scores and grants only newly completed lines`() {
+    fun `reloading replaces later scores and grants only newly completed lines`() {
         addTeam("red", 2)
         RandomPerksHooks.updateLineBaseline("red", 4)
         BingoCardAccess.restoreLineBaselines(bingo)

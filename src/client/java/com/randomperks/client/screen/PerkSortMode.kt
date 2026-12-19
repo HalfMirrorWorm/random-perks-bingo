@@ -24,11 +24,11 @@ enum class PerkSortMode(val id: String) {
     /** 按等级 (稀有度) */
     RARITY("rarity");
 
-    fun sort(perks: List<PerkOptionData>, descending: Boolean): List<PerkOptionData> = when (this) {
+    fun sort(perks: List<PerkOptionData>, descending: Boolean, name: (String) -> String): List<PerkOptionData> = when (this) {
         DEFAULT -> perks
         NAME -> {
             val comparator = compareBy<PerkOptionData> {
-                Component.translatable("random-perks-bingo.perk.${it.id}.name").string.lowercase()
+                name(it.id).lowercase()
             }
             if (descending) perks.sortedWith(comparator.reversed()) else perks.sortedWith(comparator)
         }
@@ -81,8 +81,8 @@ class PerkSortState {
         }
     }
 
-    fun sort(perks: List<PerkOptionData>): List<PerkOptionData> =
-        mode.sort(perks, isDescending)
+    fun sort(perks: List<PerkOptionData>, name: (String) -> String): List<PerkOptionData> =
+        mode.sort(perks, isDescending, name)
 }
 
 /**

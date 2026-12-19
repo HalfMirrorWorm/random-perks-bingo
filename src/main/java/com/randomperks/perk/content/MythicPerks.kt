@@ -6,7 +6,6 @@ import com.randomperks.game.PerkApplicationHistory
 import com.randomperks.game.PerkCounterService
 import com.randomperks.game.PerkSession
 import com.randomperks.game.PerkTargets
-import com.randomperks.game.RewindService
 import com.randomperks.perk.PerkArchetype
 import com.randomperks.perk.PerkContext
 import com.randomperks.perk.PerkDefinition
@@ -204,25 +203,9 @@ object MythicPerks {
         }
     }
 
-    /** 神话 · 秘藏 · 全局唯一: **逆转时间** —— 获得时立即触发,
-     *  本局回到最近一次检查点 (开局与每 10 分钟各记录一次, 最多回退 10 分钟):
-     *  玩家状态/背包/位置、容器物品、地形、重要生物、Bingo 进度与词条一起回退。
-     *  新生成地形、已死亡的重要生物与离线玩家不还原 (伪回溯)。 */
-    object TimeRewind : PerkDefinition {
-        override val id = "mythic_time_rewind"
-        override val rarity = PerkRarity.MYTHIC
-        override val archetype = PerkArchetype.SEEKER
-        override fun icon() = ItemStack(Items.CLOCK)
-
-        override fun onAcquire(ctx: PerkContext) {
-            RewindService.begin(ctx.player, id)
-        }
-    }
-
     fun registerAll() {
         PerkRegistry.register(CreativeFlash)
         PerkRegistry.register(Doomsday)
         PerkRegistry.register(Hodgepodge)
-        PerkRegistry.register(TimeRewind)
     }
 }

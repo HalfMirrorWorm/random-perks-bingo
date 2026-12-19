@@ -463,8 +463,7 @@
   "random-perks-bingo.perk.mythic_creative_flash.desc": "进入创造模式，持续 1.5 秒。",
   "random-perks-bingo.perk.mythic_doomsday.name": "天启日",
   "random-perks-bingo.perk.mythic_doomsday.desc": "20 分钟内，你击杀的前 4 名敌方玩家掉落主背包物品（27 格，不含快捷栏、护甲和副手）。若你被敌方玩家击杀，同样掉落主背包物品，效果结束。",
-  "random-perks-bingo.perk.mythic_time_rewind.name": "逆转时间",
-  "random-perks-bingo.perk.mythic_time_rewind.desc": "倒计时 10 秒后回到最近记录点（最多 10 分钟前）。回退玩家、容器、地形、重要生物、棋盘和词条，保留本词条。新地形、已死亡生物和离线玩家不还原。",
+  "random-perks-bingo.history.removed": "逆转时间（已移除）",
   "random-perks-bingo.perk.seeker_supply_line.name": "补给线",
   "random-perks-bingo.perk.seeker_supply_line.desc": "立即获得一份随机补给，之后每 2 分钟再获得一份。",
   "random-perks-bingo.perk.seeker_ender_supply.name": "末影补给",
@@ -553,7 +552,6 @@
   "random-perks-bingo.perk.trait_12.desc": "选择一个流派。每选 3 个该流派词条，下次普通三选一保底出现该流派的紫色或金色词条（若有）。",
   "random-perks-bingo.perk.trait_13.name": "屏蔽",
   "random-perks-bingo.perk.trait_13.desc": "选择一个流派，将其从后续词条候选中排除。",
-  "random-perks-bingo.message.rewind_unavailable": "【逆转时间】当前无法回溯，请稍后重试。",
   "random-perks-bingo.message.target_unavailable": "目标已失效，请重新选择。",
   "random-perks-bingo.message.steal_slot_empty": "该格物品已被移走，请重新选择。",
   "random-perks-bingo.message.hodgepodge_empty": "目标的主背包为空，请重新选择。",
@@ -624,11 +622,8 @@
   "random-perks-bingo.status.no_purple": "暂无可替换的紫色词条",
   "random-perks-bingo.status.transmute": "可升华 %s 项",
   "random-perks-bingo.status.cleanse_options": "可净化 %s 项",
-  "random-perks-bingo.rewind.start": "【逆转时间】%s 秒后，本局将回到最近一次记录点……",
-  "random-perks-bingo.rewind.countdown": "【逆转时间】%s 秒……",
-  "random-perks-bingo.rewind.empty": "【逆转时间】没有可用的记录点。",
-  "random-perks-bingo.rewind.restoring": "【逆转时间】时间开始倒流……",
-  "random-perks-bingo.rewind.done": "【逆转时间】本局已回到 %s 分钟前的记录点。",
-  "random-perks-bingo.rewind.partial": "【逆转时间】本局已回到 %s 分钟前的记录点。方块变更记录已满，部分方块未能还原。",
-  "random-perks-bingo.rewind.error": "【逆转时间】回溯出现异常，部分内容可能未还原。"
+  "random-perks-bingo.list.show_all": "□ 仅显示可用",
+  "random-perks-bingo.list.ready_only": "■ 仅显示可用",
+  "random-perks-bingo.list.none_ready": "暂无可主动使用的词条",
+  "random-perks-bingo.catalog.clear": "清空搜索"
 }

@@ -49,7 +49,7 @@ object DragonTamerService {
 
     /** 骑乘冷却: 15 秒, 从**成功骑上**那一刻开始计时 */
     private const val MOUNT_COOLDOWN_TICKS = 15L * 20L
-    private const val MOUNT_COOLDOWN_KEY = "dragon_tamer_mount"
+    internal const val MOUNT_COOLDOWN_KEY = "dragon_tamer_mount"
 
     /** 能力选敌的最大距离 (格) */
     private const val TARGET_RANGE = 24.0

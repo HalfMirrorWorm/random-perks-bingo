@@ -463,8 +463,7 @@
   "random-perks-bingo.perk.mythic_creative_flash.desc": "Enter Creative mode for 1.5 seconds.",
   "random-perks-bingo.perk.mythic_doomsday.name": "Doomsday",
   "random-perks-bingo.perk.mythic_doomsday.desc": "For 20 minutes, the first 4 enemy players you kill drop their main inventory (27 slots). If an enemy player kills you, you drop yours and the effect ends.",
-  "random-perks-bingo.perk.mythic_time_rewind.name": "Time Rewind",
-  "random-perks-bingo.perk.mythic_time_rewind.desc": "In 10 seconds, rewind players, containers, terrain, key mobs, board and perks up to 10 minutes. Keep this perk. Skip new terrain, dead mobs and offline players.",
+  "random-perks-bingo.history.removed": "Time Rewind (retired)",
   "random-perks-bingo.perk.seeker_supply_line.name": "Supply Line",
   "random-perks-bingo.perk.seeker_supply_line.desc": "Gain a random supply, then another every 2 minutes.",
   "random-perks-bingo.perk.seeker_ender_supply.name": "Ender Supply",
@@ -553,7 +552,6 @@
   "random-perks-bingo.perk.trait_12.desc": "Choose an archetype. Every 3 picks in it add a purple or gold match next, if any.",
   "random-perks-bingo.perk.trait_13.name": "Filter",
   "random-perks-bingo.perk.trait_13.desc": "Choose an archetype to exclude from future perk offers.",
-  "random-perks-bingo.message.rewind_unavailable": "Time Rewind is currently unavailable. Please try again later.",
   "random-perks-bingo.message.target_unavailable": "That player is no longer a valid target. Please choose again.",
   "random-perks-bingo.message.steal_slot_empty": "That slot is now empty. Please choose again.",
   "random-perks-bingo.message.hodgepodge_empty": "That player's main inventory is empty. Please choose again.",
@@ -624,11 +622,8 @@
   "random-perks-bingo.status.no_purple": "No eligible purple perk",
   "random-perks-bingo.status.transmute": "Eligible blue perks %s",
   "random-perks-bingo.status.cleanse_options": "Eligible perks %s",
-  "random-perks-bingo.rewind.start": "[Rewind] Returning to the last checkpoint in %s seconds…",
-  "random-perks-bingo.rewind.countdown": "[Rewind] %s seconds…",
-  "random-perks-bingo.rewind.empty": "[Rewind] No checkpoint available.",
-  "random-perks-bingo.rewind.restoring": "[Rewind] Restoring the checkpoint…",
-  "random-perks-bingo.rewind.done": "[Rewind] Restored the checkpoint from %s minute(s) ago.",
-  "random-perks-bingo.rewind.partial": "[Rewind] Restored the checkpoint from %s minute(s) ago. The block log was full, so some blocks could not be restored.",
-  "random-perks-bingo.rewind.error": "[Rewind] An error occurred. Some changes may remain."
+  "random-perks-bingo.list.show_all": "[ ] Ready only",
+  "random-perks-bingo.list.ready_only": "[x] Ready only",
+  "random-perks-bingo.list.none_ready": "No perks ready to use",
+  "random-perks-bingo.catalog.clear": "Clear search"
 }

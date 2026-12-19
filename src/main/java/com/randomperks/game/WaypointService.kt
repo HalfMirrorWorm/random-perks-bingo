@@ -36,7 +36,7 @@ object WaypointService {
     private const val MAX_ATTEMPTS = 32
 
     /** 两次使用之间的冷却: 5 分钟 */
-    private const val COOLDOWN_KEY = "waypoint_clock_cooldown"
+    internal const val COOLDOWN_KEY = "waypoint_clock_cooldown"
     private const val COOLDOWN_TICKS = 5 * 60 * 20L
 
     /** 即使有碰撞也不能站上去的方块 */

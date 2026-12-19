@@ -14,7 +14,7 @@ import com.randomperks.game.PerkTickService
 import com.randomperks.game.PigMorphService
 import com.randomperks.game.PortableCraftingService
 import com.randomperks.game.ResonanceService
-import com.randomperks.game.RewindService
+import com.randomperks.hook.BingoCardAccess
 import com.randomperks.game.SharedFortuneService
 import com.randomperks.game.WaypointService
 import com.randomperks.game.PerkWorldEventService
@@ -57,22 +57,14 @@ object RandomPerksMod : ModInitializer {
         // 服务端实例追踪
         ServerLifecycleEvents.SERVER_STARTED.register { ServerHolder.server = it }
         ServerLifecycleEvents.SERVER_STOPPED.register {
-            RewindService.shutdown()
             ServerHolder.server = null
             PerkStateManager.resetAll()
         }
 
-        // 对接 bingo 游戏生命周期 (开局赠送 / 结束清理)
+        // 先获得本局引用，回顾和存档的初始化都依赖它。
+        BingoCardAccess.register()
         BingoLifecycle.register()
-
-        // 「逆转时间」: 记录本局快照, 在需要时在线回退
-        RewindService.register()
-
-        // 回顾在 INIT 时读取 RewindService 捕获的对局时间和队伍信息。
         com.randomperks.recap.RecapService.register()
-
-        // 对局进行中服务器被关闭时, 词条状态跨重启保留。
-        // ★ 必须排在 RewindService 之后: 它先拿到 BingoState, 本类靠它判断对局是否还在进行
         com.randomperks.state.PerkStatePersistence.register()
 
         // 驱动词条周期回调与重生重挂

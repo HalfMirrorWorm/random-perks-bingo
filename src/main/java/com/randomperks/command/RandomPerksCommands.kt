@@ -4,11 +4,9 @@ import com.randomperks.config.PerkConfig
 import com.randomperks.game.PerkGrantService
 import com.randomperks.game.PerkOfferService
 import com.randomperks.game.PerkSession
-import com.randomperks.game.RewindService
 import com.randomperks.perk.PerkContext
 import com.randomperks.perk.PerkRarity
 import com.randomperks.perk.PerkRegistry
-import com.randomperks.perk.content.MythicPerks
 import com.randomperks.state.PerkStateManager
 import com.randomperks.stats.PerkStatsService
 import com.mojang.brigadier.arguments.IntegerArgumentType
@@ -323,7 +321,7 @@ object RandomPerksCommands {
 
             ctx.source.sendSuccess({
                 Component.literal("  ${index + 1}. ")
-                    .append(Component.translatable("random-perks-bingo.perk.${entry.id}.name"))
+                    .append(PerkRegistry.historyName(entry.id))
                     .append(Component.literal(" (${entry.id} · "))
                     .append(rarityText)
                     .append(
@@ -388,10 +386,6 @@ object RandomPerksCommands {
             return 0
         }
 
-        if (perk === MythicPerks.TimeRewind && !RewindService.canBegin) {
-            ctx.source.sendFailure(RewindService.unavailableMessage())
-            return 0
-        }
         state.ownedPerks.add(perk)
         runCatching { perk.onAcquire(PerkContext(target, state)) }
             .onFailure { ctx.source.sendFailure(Component.literal("应用效果时出错: ${it.message}")) }

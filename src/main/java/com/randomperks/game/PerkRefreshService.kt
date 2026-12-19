@@ -1,8 +1,5 @@
 package com.randomperks.game
 
-import com.randomperks.network.PerkNetworking
-import com.randomperks.network.PerkOptionData
-import com.randomperks.perk.PerkRegistry
 import com.randomperks.roll.PerkRollService
 import com.randomperks.state.ChoiceKind
 import com.randomperks.state.OfferKind
@@ -29,7 +26,19 @@ object PerkRefreshService {
         if (state.currentOffer() == null) return
         if (PerkRefreshCharges.charges(state) <= 0) return
 
-        var options = when {
+        if (!replaceHead(state)) {
+            player.sendSystemMessage(Component.translatable("random-perks-bingo.message.refresh_empty"), true)
+            return
+        }
+        if (PerkRefreshCharges.consume(state)) RecapService.recordTrigger(player, PERK_ID)
+        PerkOfferService.handleRequest(player)
+    }
+
+    /** 先替换队首释放旧卡，再与首次打开共用同一套保底和下发逻辑。 */
+    internal fun replaceHead(state: com.randomperks.state.PlayerPerkState): Boolean {
+        val old = state.currentOffer() ?: return false
+        var endHigh = false
+        val options = when {
             // "蔚蓝"机会: 重抽时仍然只从蓝色词条里选
             state.currentOfferKind() == OfferKind.BLUE -> PerkRollService.rollBlueOptions(
                 state,
@@ -41,7 +50,7 @@ object PerkRefreshService {
                     high
                 } else {
                     // 金/红池也用完了: 这次刷新回退普通池, 并结束精选状态
-                    PerkHighRarityOffer.clearCurrent(state)
+                    endHigh = true
                     PerkRollService.rollOptions(
                         state,
                         extraExcluded = PerkStateManager.globallyOwnedMythicIds(),
@@ -54,33 +63,16 @@ object PerkRefreshService {
             )
         }
 
-        // "专研": 重抽后继续保持保底; 蓝机会不参与 (全是蓝色候选)
-        if (state.currentOfferKind() == OfferKind.NORMAL &&
-            (PerkStreakBonus.isPending(state) || PerkStreakBonus.isCurrent(state))
-        ) {
-            val adjusted = options.toMutableList()
-            PerkStreakBonus.applyToOffer(state, adjusted)
-            options = adjusted
-        }
-
-        if (options.isEmpty()) {
-            player.sendSystemMessage(
-                Component.translatable("random-perks-bingo.message.refresh_empty"),
-                true,
-            )
-            return
-        }
-
-        // 只替换队首普通机会; pendingOrder 不变, 仍然只消费 1 次刷新
+        if (options.isEmpty()) return false
+        if (endHigh) PerkHighRarityOffer.clearCurrent(state)
         state.pendingOffers[0] = options.map { it.id }
-        if (PerkRefreshCharges.consume(state)) RecapService.recordTrigger(player, PERK_ID)
-
-        PerkNetworking.sendOffer(
-            player,
-            options.map {
-                PerkOptionData(it.id, it.rarity.ordinal, it.archetype.ordinal, it.icon(), it.isOneTime, it.maxUses, it.maxUses)
-            },
-            PerkRefreshCharges.charges(state),
-        )
+        PerkOfferService.applyGuarantees(state)
+        if (state.currentOffer()?.toSet() == old.toSet()) {
+            state.pendingOffers[0] = old
+            if (endHigh) PerkHighRarityOffer.markCurrent(state)
+            return false
+        }
+        state.closeMenu()
+        return true
     }
 }

@@ -440,7 +440,7 @@ object HunterPerks {
         override fun icon() = ItemStack(Items.PLAYER_HEAD)
 
         private val MOD_MAX_HEALTH = Identifier.fromNamespaceAndPath("random-perks-bingo", "headhunter_health")
-        private const val BONUS_KEY = "headhunter_bonus"
+        internal const val BONUS_KEY = "headhunter_bonus"
 
         /** 每击杀一名敌方玩家 +2 最大生命 (1 颗心), 描述没有写上限, 不设封顶 */
         private const val BONUS_PER_KILL = 2.0
@@ -692,10 +692,10 @@ object HunterPerks {
         private const val ARROWS_PER_GRANT = 4
 
         /** 补充间隔: 2 分钟 (onTick 每 20 tick 驱动一次) */
-        private const val INTERVAL_TICKS = 2 * 60 * 20
+        internal const val INTERVAL_TICKS = 2 * 60 * 20
 
         /** 上次补箭的 tick 记在 state.memory 里, 不额外维护全局表 */
-        private const val TICK_KEY = "homing_quiver_tick"
+        internal const val TICK_KEY = "homing_quiver_tick"
 
         /** 随机药水池 —— 箭是射向敌人的, 所以以负面为主 */
         private val TIPPED_POTIONS = listOf(

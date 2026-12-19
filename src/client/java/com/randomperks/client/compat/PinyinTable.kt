@@ -24,8 +24,14 @@ object PinyinTable {
     }
 
     /** name 的拼音 (全拼或首字母) 是否包含 query; query 需已转小写 */
-    fun matches(name: String, query: String, perkName: Boolean = false): Boolean {
-        if (query.isEmpty()) return true
+    fun matches(name: String, query: String): Boolean =
+        query.isEmpty() || index(name).matches(query)
+
+    class Index(private val full: String, private val initials: String) {
+        fun matches(query: String) = full.contains(query) || initials.contains(query)
+    }
+
+    fun index(name: String, perkName: Boolean = false): Index {
         val full = StringBuilder()
         val initials = StringBuilder()
         for ((index, ch) in name.withIndex()) {
@@ -33,6 +39,7 @@ object PinyinTable {
                 !perkName -> TABLE[ch]
                 ch == '给' && name.getOrNull(index - 1) == '补' -> "ji"
                 ch == '弹' && name.getOrNull(index + 1) == '簧' -> "tan"
+                ch == '嚼' -> "jiao"
                 ch == '长' && name == "手长" -> "chang"
                 else -> TABLE[ch]
             }
@@ -45,6 +52,6 @@ object PinyinTable {
                 initials.append(c)
             }
         }
-        return full.contains(query) || initials.contains(query)
+        return Index(full.toString(), initials.toString())
     }
 }

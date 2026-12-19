@@ -1,6 +1,6 @@
 package com.randomperks.recap
 
-import com.randomperks.game.RewindService
+import com.randomperks.hook.BingoCardAccess
 import com.randomperks.network.PerkNetworking
 import com.randomperks.server.ServerHolder
 import kotlinx.serialization.json.Json
@@ -40,7 +40,7 @@ object RecapService {
     }
 
     private fun startRecording(id: UUID, tick: Int) {
-        val state = RewindService.currentBingoState()
+        val state = BingoCardAccess.current
         val teams = state?.teams?.values.orEmpty().map { team ->
             val name = runCatching { team.name.value.string }.getOrDefault(team.id)
             val color = runCatching {

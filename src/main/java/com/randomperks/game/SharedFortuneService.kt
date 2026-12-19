@@ -26,7 +26,7 @@ object SharedFortuneService {
 
     private const val RANGE = 256.0
 
-    /** 共享效果的刷新时长: 3 秒；每 tick 检查，剩余不足 1 秒时续上 */
+    /** 共享效果的刷新时长: 3 秒；每 tick 检查，剩余 2 秒时续上 */
     private const val AURA_TICKS = 60
     private const val REFRESH_THRESHOLD = AURA_TICKS - 20
 
@@ -65,34 +65,36 @@ object SharedFortuneService {
     }
 
     private fun tick(server: MinecraftServer) {
-        val sources = server.playerList.players.filter { player ->
-            player.isAlive &&
-                !player.isSpectator &&
-                PerkStateManager.get(player.uuid)?.hasPerk(PERK_ID) == true
-        }
-        val sourceIds = sources.mapTo(mutableSetOf()) { it.uuid }
-
-        // 施法者下线 / 死亡 / 失去词条 → 立刻移除他共享出去的效果
-        for (sourceId in tracked.keys.toList()) {
-            if (sourceId !in sourceIds) removeSource(sourceId)
+        val players = server.playerList.players
+        fun isSource(p: ServerPlayer) = p.isAlive && !p.isSpectator && p.team != null &&
+            PerkStateManager.get(p.uuid)?.hasPerk(PERK_ID) == true
+        if (tracked.isEmpty() && players.none(::isSource)) return
+        val sources = players.filter(::isSource)
+        for (id in tracked.keys.toList()) {
+            if (server.playerList.getPlayer(id)?.let(::isSource) != true) removeSource(id)
         }
         if (sources.isEmpty()) return
-
+        val teams = players.groupBy { it.team?.name }
         for (source in sources) {
+            val effects = source.activeEffects
+            if (effects.isEmpty()) {
+                if (source.uuid in tracked) removeSource(source.uuid)
+                continue
+            }
             val sourceTrack = tracked.getOrPut(source.uuid) { mutableMapOf() }
-            val sourceEffects = source.activeEffects.associateBy { it.effect }
+            val sourceEffects = effects.associateBy { it.effect }
             val validTargets = mutableSetOf<UUID>()
-
-            for (target in server.playerList.players) {
+            for (target in teams[source.team?.name].orEmpty()) {
                 if (!isValidTarget(source, target)) continue
                 validTargets += target.uuid
                 val targetTrack = sourceTrack.getOrPut(target.uuid) { mutableMapOf() }
 
                 // 施法者已经没有这个效果了 → 移除我们之前共享的
-                for (effect in targetTrack.keys.toList()) {
-                    if (effect in sourceEffects) continue
-                    val applied = targetTrack.remove(effect) ?: continue
-                    removeIfOurs(target, effect, applied)
+                targetTrack.entries.removeIf { (effect, applied) ->
+                    if (effect in sourceEffects) false else {
+                        removeIfOurs(target, effect, applied)
+                        true
+                    }
                 }
 
                 for ((effect, instance) in sourceEffects) {

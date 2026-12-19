@@ -9,7 +9,6 @@ import com.randomperks.game.LayFlatService
 import com.randomperks.game.PigMorphService
 import com.randomperks.game.PerkSession
 import com.randomperks.game.ResonanceService
-import com.randomperks.game.RewindService
 import com.randomperks.game.SharedFortuneService
 import com.randomperks.game.SoulOutService
 import com.randomperks.game.SwapService
@@ -37,10 +36,9 @@ object BingoLifecycle {
     fun register() {
         BingoEvents.GAME_STARTED.register { event ->
             if (currentGameId == event.id) {
-                // "继续游戏": 词条、特质、待选机会和逆转快照全部保留,
+                // "继续游戏": 词条、特质、待选机会全部保留。
                 // Bingo 会重新为各队分配棋盘，按续局时实际分配的棋盘同步连线。
-                RewindService.currentBingoState()?.let { BingoCardAccess.restoreLineBaselines(it) }
-                RewindService.resumeGame()
+                BingoCardAccess.current?.let { BingoCardAccess.restoreLineBaselines(it) }
                 ServerHolder.server?.playerList?.players?.forEach {
                     PerkGrantService.syncAbilities(it)
                     val pending = PerkStateManager.get(it.uuid)?.totalPending ?: 0
@@ -53,22 +51,15 @@ object BingoLifecycle {
             currentGameId = event.id
             onGameStarted()
         }
-        BingoEvents.GAME_ENDED.register { event ->
-            // 结束不等于真正结束这一局: 玩家可以从结算界面选择"继续游戏"。
-            // 暂停逆转记录但保留检查点; 词条/特质/待选机会全部保留。
-            RewindService.pauseGame()
-            RandomPerksMod.logger.info("[RandomPerks] game ended ({}); keeping perks for keep-playing", event.id)
-        }
+        // 保留结算中的词条和待选队列，供同一局继续游戏。
         BingoEvents.GAME_RESET.register {
             currentGameId = null
             PerkSession.reset()
-            RewindService.stopGame()
             resetAll()
         }
         BingoEvents.CLOSE.register {
             currentGameId = null
             PerkSession.reset()
-            RewindService.stopGame()
             resetAll()
         }
     }
@@ -131,16 +122,12 @@ object BingoLifecycle {
         PerkSession.beginRound()
         if (!PerkSession.isEnabled()) {
             RandomPerksMod.logger.info("[RandomPerks] perk system is disabled for this round — no choices granted")
-            RewindService.startGame()
             return
         }
 
         val server = ServerHolder.server ?: return
         val players = server.playerList.players
-        if (players.isEmpty()) {
-            RewindService.startGame()
-            return
-        }
+        if (players.isEmpty()) return
 
         // 开局: 先给一次"特质选择"机会; 选完特质后再补发开局的普通词条机会
         val granted = PerkGrantService.grantStartingTrait(players)
@@ -160,17 +147,5 @@ object BingoLifecycle {
             "[RandomPerks] game started → granted 1 free choice to {} player(s)",
             players.size,
         )
-
-        // 开始为「逆转时间」记录本局快照
-        RewindService.startGame()
-    }
-
-    /**
-     * 立即清空所有玩家的词条 (逆转时间恢复前 / 手动重置时使用)。
-     * 不会重置 [PerkSession] 或当前局 id —— 那两条属于真正的对局生命周期。
-     */
-    fun clearAllPerkState() {
-        resetAll()
-        RandomPerksMod.logger.info("[RandomPerks] perk state cleared")
     }
 }

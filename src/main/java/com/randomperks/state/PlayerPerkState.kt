@@ -6,8 +6,8 @@ import com.randomperks.recap.RecapService
 
 /** memory 中保存服务器绝对 tick 的键。剩余时长和次数不参与换算。 */
 private val ABSOLUTE_TICK_MEMORY_KEYS = setOf(
-    "homing_quiver_tick", // 上次补箭
-    "soul_out_end",       // 灵魂出窍结束
+    com.randomperks.perk.content.HunterPerks.HomingBow.TICK_KEY, // 上次补箭
+    com.randomperks.game.SoulOutService.KEY_END,       // 灵魂出窍结束
 )
 
 /**
@@ -47,11 +47,33 @@ class PlayerPerkState(val uuid: UUID) {
 
     internal fun closeMenu() { menu = null }
 
+    // 多人同时查看 V 页时，每个玩家每刻至多构建一份公开卡组。
+    // 本人的剩余次数走增量状态包，避免每次使用都刷新自己的整组图标。
+    private var cardsTick: Int? = null
+    private var publicCards = emptyList<Pair<String, Int>>()
+    private var ownCards = emptyList<Pair<String, Int>>()
+
+    internal fun cardSnapshot(tick: Int, self: Boolean): List<Pair<String, Int>> {
+        if (cardsTick != tick) {
+            val same = ownCards.size == ownedPerks.size &&
+                ownedPerks.indices.all { ownCards[it].first == ownedPerks[it].id }
+            if (!same) ownCards = ownedPerks.map { it.id to 0 }
+            if (!same || ownedPerks.indices.any { publicCards[it].second != usesRemaining(ownedPerks[it]) }) {
+                publicCards = ownedPerks.map { it.id to usesRemaining(it) }
+            }
+            cardsTick = tick
+        }
+        return if (self) ownCards else publicCards
+    }
+
     internal var listMembers: List<com.randomperks.game.PerkOfferService.Member>? = null
     internal var listStatus: com.randomperks.network.PerkStatusS2C? = null
 
     internal fun clearViews() {
         closeMenu()
+        cardsTick = null
+        ownCards = emptyList()
+        publicCards = emptyList()
         listMembers = null
         listStatus = null
         selection = null
@@ -137,10 +159,10 @@ class PlayerPerkState(val uuid: UUID) {
     /** 词条自定义数据 (如"猎杀印记"记录的目标 UUID、偷窃目标等) */
     val memory: MutableMap<String, String> = mutableMapOf()
 
-    // 物品面板仅在本次连接有效，不写存档或回溯检查点。
+    // 物品面板仅在本次连接有效，不写存档。
     internal var selection: InventorySelection? = null
 
-    /** 读档和回溯在装回原始数据后各调用一次，保留记录当时的剩余冷却和已过时间。 */
+    /** 读档在装回原始数据后各调用一次，保留记录当时的剩余冷却和已过时间。 */
     internal fun rebaseTimers(savedAtTick: Long, currentTick: Int) {
         if (savedAtTick < 0L) return // 旧存档没有记录保存时刻
         val offset = currentTick.toLong() - savedAtTick

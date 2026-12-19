@@ -478,7 +478,7 @@ object HarvestPerks {
         private const val SUMMON_INTERVAL_TICKS = 3 * 60 * 20
 
         /** 剩余 tick 存在 state.memory 里; 用倒计时而不是绝对 tick, 服务器重启也不会算错 */
-        private const val TIMER_KEY = "big_dog_timer"
+        internal const val TIMER_KEY = "big_dog_timer"
 
         /** 固定属性: 血量 50 / 攻击 6 */
         private const val DOG_HEALTH = 50.0
@@ -661,12 +661,12 @@ object HarvestPerks {
         override fun icon() = ItemStack(Items.GOLDEN_CARROT)
 
         /** 触发间隔 (秒); onTick 每秒触发一次 */
-        private const val INTERVAL_SECONDS = 90
+        internal const val INTERVAL_SECONDS = 90
 
         /** 饱和效果持续时间: 7 秒 */
         private const val EFFECT_TICKS = 7 * 20
 
-        private const val TIMER_KEY = "well_fed_seconds"
+        internal const val TIMER_KEY = "well_fed_seconds"
 
         override fun onAcquire(ctx: PerkContext) {
             ctx.state.memory[TIMER_KEY] = "0"
@@ -755,8 +755,8 @@ object HarvestPerks {
         override fun icon() = ItemStack(Items.PIG_SPAWN_EGG)
 
         /** 金胡萝卜的发放间隔 (秒); onTick 每秒触发一次 */
-        private const val CARROT_INTERVAL_SECONDS = 30
-        private const val CARROT_TIMER_KEY = "pig_carrot_seconds"
+        internal const val CARROT_INTERVAL_SECONDS = 30
+        internal const val CARROT_TIMER_KEY = "pig_carrot_seconds"
 
         override fun onAcquire(ctx: PerkContext) {
             ctx.state.memory[CARROT_TIMER_KEY] = "0"
@@ -812,9 +812,9 @@ object HarvestPerks {
         override fun icon() = ItemStack(Items.SPORE_BLOSSOM)
 
         /** 自身感染间隔: 1 分 45 秒 */
-        private const val SELF_INTERVAL_SECONDS = 105
+        internal const val SELF_INTERVAL_SECONDS = 105
 
-        private const val SELF_TIMER_KEY = "fungal_self_seconds"
+        internal const val SELF_TIMER_KEY = "fungal_self_seconds"
 
         override fun onAcquire(ctx: PerkContext) {
             ctx.state.memory[SELF_TIMER_KEY] = "0"

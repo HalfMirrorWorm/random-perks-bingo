@@ -87,21 +87,23 @@ object DelverPerks {
             if (ctx.player.isCreative) return
             if (!ctx.state.hasPerk(id)) return
 
-            ctx.state.memory[KEY_STACKS] = (stacks(ctx) + 1).toString()
+            ctx.state.memory[KEY_STACKS] = (stacks(ctx.state) + 1).toString()
             RecapService.recordTrigger(ctx.player, id)
             refresh(ctx)
         }
 
         fun refresh(ctx: PerkContext) {
-            val penalty = if (PerkDownsideSuppression.isSuppressed(ctx.state, id)) 0.0 else BASE_PENALTY
             PerkEffects.setAttribute(
                 ctx.player, Attributes.BLOCK_BREAK_SPEED, MOD_SPEED,
-                penalty + PER_ORE * stacks(ctx), AttributeModifier.Operation.ADD_VALUE,
+                bonus(ctx.state), AttributeModifier.Operation.ADD_VALUE,
             )
         }
 
-        private fun stacks(ctx: PerkContext): Int =
-            (ctx.state.memory[KEY_STACKS]?.toIntOrNull() ?: 0).coerceAtLeast(0)
+        internal fun bonus(state: com.randomperks.state.PlayerPerkState) =
+            PER_ORE * stacks(state) + if (PerkDownsideSuppression.isSuppressed(state, id)) 0.0 else BASE_PENALTY
+
+        internal fun stacks(state: com.randomperks.state.PlayerPerkState): Int =
+            (state.memory[KEY_STACKS]?.toIntOrNull() ?: 0).coerceAtLeast(0)
 
         override fun onRemove(ctx: PerkContext) =
             PerkEffects.removeAttribute(ctx.player, Attributes.BLOCK_BREAK_SPEED, MOD_SPEED)

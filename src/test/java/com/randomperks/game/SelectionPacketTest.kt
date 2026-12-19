@@ -96,7 +96,7 @@ class SelectionPacketTest {
         assertFalse(roundTrip(PerkListRequestC2S.CODEC, PerkListRequestC2S()).updateOnly)
     }
 
-    @Test fun `stale clicks cannot consume a refreshed or rewound choice`() {
+    @Test fun `stale clicks cannot consume a refreshed or reset choice`() {
         val state = PlayerPerkState(token)
         val kind = com.randomperks.state.ChoiceKind.PERK
         state.pendingOrder.add(kind)
@@ -131,7 +131,7 @@ class SelectionPacketTest {
         assertEquals("a", pick.perkId)
     }
 
-    @Test fun `rewind notifications reset open menus and restore the pending count even at zero`() {
+    @Test fun `reset notifications reset open menus and restore the pending count even at zero`() {
         for (count in listOf(0, 3)) {
             val notify = roundTrip(PerkNotifyS2C.CODEC, PerkNotifyS2C(count, true))
             assertEquals(count, notify.pendingCount)

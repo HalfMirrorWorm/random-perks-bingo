@@ -180,7 +180,7 @@ object PerkStatsService {
         data.offered.entries
             .filter { it.value > 0 }
             .map { (id, offered) ->
-                Entry(id, offered, data.picked[id] ?: 0, PerkRegistry.byId(id)?.rarity)
+                Entry(id, offered, data.picked[id] ?: 0, PerkRegistry.historyRarity(id))
             }
             .sortedWith(
                 compareByDescending<Entry> { it.rate }
@@ -195,7 +195,7 @@ object PerkStatsService {
         val picked = IntArray(PerkRarity.entries.size)
 
         for ((id, count) in data.offered) {
-            val rarity = PerkRegistry.byId(id)?.rarity ?: continue
+            val rarity = PerkRegistry.historyRarity(id) ?: continue
             val i = rarity.ordinal
             perks[i]++
             offered[i] += count

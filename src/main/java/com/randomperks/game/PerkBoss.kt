@@ -9,7 +9,7 @@ import net.minecraft.world.entity.monster.warden.Warden
 import net.minecraft.world.item.Item
 import net.minecraft.world.item.Items
 
-/** 盲盒、捕获、骑乘与回溯共用的 Boss 名单。每项对应一枚等权的盲盒奖励。 */
+/** 盲盒、捕获与骑乘共用的 Boss 名单。每项对应一枚等权的盲盒奖励。 */
 enum class PerkBoss(private val mobClass: Class<out Mob>, val spawnEgg: Item) {
     ENDER_DRAGON(EnderDragon::class.java, Items.ENDER_DRAGON_SPAWN_EGG),
     WITHER(WitherBoss::class.java, Items.WITHER_SPAWN_EGG),

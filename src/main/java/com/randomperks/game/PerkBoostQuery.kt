@@ -320,8 +320,8 @@ object PerkBoostQuery {
     private const val DOOMSDAY_DURATION_TICKS = 20L * 60L * 20L
 
     /** 剩余时长 (tick), 每 20 tick 扣一次; 不存在表示效果已结束。
-     *  用"剩余时长"而不是绝对 tickCount —— 后者在服务器重启 / 逆转时间回档后会算错 */
-    private const val DOOMSDAY_REMAINING_KEY = "doomsday_remaining"
+     *  用"剩余时长"而不是绝对 tickCount —— 后者在服务器重启后会算错 */
+    internal const val DOOMSDAY_REMAINING_KEY = "doomsday_remaining"
 
     /** 获得词条时开始计时 */
     fun beginDoomsday(player: ServerPlayer) {

@@ -8,7 +8,7 @@ import net.minecraft.world.item.ItemStack
  * "大背包" 的堆叠校准。
  *
  * <p>词条生效时玩家背包允许 4 倍堆叠 (最多 256)；词条被移除、或这一局已经结束
- * （玩家离线时 `clearAllPerkState` 会跳过 `onRemove`）时，把超过物品原版上限的
+ * （玩家离线时 对局重置 会跳过 `onRemove`）时，把超过物品原版上限的
  * 堆叠拆回合法数量，避免 >64 的堆叠留到没有该词条的下一局。
  */
 object BigBackpackService {

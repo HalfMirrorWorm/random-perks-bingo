@@ -39,6 +39,12 @@ class TargetPickScreen(
     private var listLeft = 0
     private var listTop = 0
     private var scroll = 0
+    private var grab: Int? = null
+    private val barX get() = listLeft + ROW_WIDTH + 4
+    private val track get() = visibleRows * ROW_H - 2
+    private val thumb get() = (track * visibleRows / targets.size.coerceAtLeast(1)).coerceAtLeast(12)
+    private val maxOffset get() = targets.size - visibleRows
+    private val thumbY get() = listTop + scroll * (track - thumb) / maxOffset.coerceAtLeast(1)
 
     /** 一次可见的行数 (候选比屏幕还多时可以滚轮翻) */
     private val visibleRows: Int get() = minOf(MAX_ROWS, targets.size)
@@ -78,6 +84,12 @@ class TargetPickScreen(
             )
         }
 
+        if (maxOffset > 0) {
+            context.fill(barX, listTop, barX + 3, listTop + track, ScreenStyle.DIVIDER)
+            context.fill(barX - 1, thumbY, barX + 4, thumbY + thumb, ScreenStyle.TEXT_NAME)
+        }
+        context.centeredText(font, Component.literal("${scroll + 1}–${scroll + visibleRows} / ${targets.size}"),
+            width / 2, listTop + track + 6, ScreenStyle.TEXT_DESC)
         super.extractRenderState(context, mouseX, mouseY, delta)
     }
 
@@ -85,6 +97,12 @@ class TargetPickScreen(
         val mouseX = event.x()
         val mouseY = event.y()
         val button = event.button()
+        if (button == 1 && maxOffset > 0 && mouseX >= barX - 3 && mouseX < barX + 7 &&
+            mouseY >= listTop && mouseY < listTop + track) {
+            grab = if (mouseY >= thumbY && mouseY < thumbY + thumb) mouseY.toInt() - thumbY else thumb / 2
+            dragTo(mouseY)
+            return true
+        }
         val row = if (mouseX >= listLeft && mouseX < listLeft + ROW_WIDTH) {
             slotAt(0.0, mouseY, 0, listTop, 1, ROW_H, visibleRows, 2)
         } else -1
@@ -96,6 +114,25 @@ class TargetPickScreen(
         return super.mouseClicked(event, doubleClick)
     }
 
+    private fun dragTo(y: Double) {
+        val offset = (y - listTop - (grab ?: return)) / (track - thumb).coerceAtLeast(1)
+        scroll = kotlin.math.round(offset.coerceIn(0.0, 1.0) * maxOffset).toInt()
+    }
+
+    override fun mouseDragged(event: MouseButtonEvent, dragX: Double, dragY: Double): Boolean {
+        if (grab == null) return super.mouseDragged(event, dragX, dragY)
+        dragTo(event.y())
+        return true
+    }
+
+    override fun mouseReleased(event: MouseButtonEvent): Boolean {
+        if (grab == null) return super.mouseReleased(event)
+        grab = null
+        return true
+    }
+
+    private val wheel = WheelSteps()
+
     override fun mouseScrolled(
         mouseX: Double,
         mouseY: Double,
@@ -104,7 +141,7 @@ class TargetPickScreen(
     ): Boolean {
         val maxScroll = (targets.size - visibleRows).coerceAtLeast(0)
         if (maxScroll == 0) return false
-        scroll = (scroll - verticalAmount.toInt()).coerceIn(0, maxScroll)
+        scroll = (scroll - wheel.take(verticalAmount)).coerceIn(0, maxScroll)
         return true
     }
 
