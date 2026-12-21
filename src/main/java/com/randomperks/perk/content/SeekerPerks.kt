@@ -751,6 +751,15 @@ object SeekerPerks {
             PermanentEffects.removePermanent(ctx.player, MobEffects.HERO_OF_THE_VILLAGE, 0)
     }
 
+    /** 紫 · 秘藏：自动跟踪当前维度最近的结构，不消耗物品。 */
+    object Navigator : PerkDefinition {
+        override val id = "seeker_navigator"
+        override val rarity = PerkRarity.PURPLE
+        override val archetype = PerkArchetype.SEEKER
+        override fun icon() = ItemStack(Items.COMPASS)
+        override fun onRemove(ctx: PerkContext) = com.randomperks.game.NavigatorService.forget(ctx.player.uuid)
+    }
+
     fun registerAll() {
         PerkRegistry.register(Scout)
         PerkRegistry.register(SupplyLine)
@@ -762,6 +771,7 @@ object SeekerPerks {
         PerkRegistry.register(WanderingTrader)
         PerkRegistry.register(OldPriest)
         PerkRegistry.register(VillageCompass)
+        PerkRegistry.register(Navigator)
         PerkRegistry.register(Puny)
         PerkRegistry.register(RandomGround)
         PerkRegistry.register(LayFlat)

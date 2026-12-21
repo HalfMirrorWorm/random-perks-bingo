@@ -28,6 +28,8 @@ import com.randomperks.network.PerkActivateC2S
 import com.randomperks.network.PerkCatalogRequestC2S
 import com.randomperks.network.PerkCatalogS2C
 import com.randomperks.network.PerkListRequestC2S
+import com.randomperks.client.render.NavigatorRenderer
+import com.randomperks.network.NavigationS2C
 import com.randomperks.network.PerkListS2C
 import com.randomperks.network.ListMode
 import com.randomperks.network.PerkNotifyS2C
@@ -170,9 +172,14 @@ object ClientPerkNetworking {
             }
         }
 
+        ClientPlayNetworking.registerGlobalReceiver(NavigationS2C.ID) { packet, context ->
+            context.client().execute { NavigatorRenderer.update(packet) }
+        }
+
         ClientPlayNetworking.registerGlobalReceiver(PerkAbilitySyncS2C.ID) { payload, context ->
             context.client().execute {
                 ownedPerkIds = payload.perkIds.toSet()
+                if (!hasPerk(com.randomperks.perk.content.SeekerPerks.Navigator.id)) NavigatorRenderer.clear()
                 // 同步给 main 源集的镜像 —— mixin 那边引用不到 client 源集的类
                 ClientPerkFlags.ownedPerkIds = ownedPerkIds
                 ClientPerkFlags.suppressedDownside = payload.suppressedDownside
@@ -469,6 +476,7 @@ object ClientPerkNetworking {
         GlowMarkState.clear()
         com.randomperks.client.AbilityHandler.reset()
         com.randomperks.client.render.XrayRenderer.clear()
+        NavigatorRenderer.clear()
         pendingChoices = 0
         currentOptions = null
         SoulCameraClient.stop()

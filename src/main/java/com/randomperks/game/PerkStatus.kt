@@ -158,6 +158,7 @@ internal object PerkStatus {
             "mythic_doomsday" -> memory[PerkBoostQuery.DOOMSDAY_REMAINING_KEY]?.toLongOrNull()?.takeIf { it > 0 }?.let {
                 text("doomsday", clock(it), PerkBoostQuery.dropsLeft(state), PerkBoostQuery.DOOMSDAY_KILL_LIMIT)
             } ?: text("ended")
+            com.randomperks.perk.content.SeekerPerks.Navigator.id -> NavigatorService.status(player)
             "hunter_marked_prey" -> HunterPerks.MarkedPrey.trackedTarget(player, state)?.let { target ->
                 if (target.level() !== player.level()) text("prey_far", target.name)
                 else text(if (HunterPerks.MarkedPrey.boosted(player)) "prey_boost" else "prey",

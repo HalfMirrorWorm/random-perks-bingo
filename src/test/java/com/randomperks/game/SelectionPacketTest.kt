@@ -160,4 +160,12 @@ class SelectionPacketTest {
         assertNull(merged.resonance)
         assertNotNull(PerkStatusS2C(after.entries, Component.literal("Alex")).changesSince(after))
     }
+
+    @Test fun `navigation retains the dimension negative coordinates and explicit clear`() {
+        val dim = net.minecraft.resources.Identifier.fromNamespaceAndPath("minecraft", "the_nether")
+        for (pos in listOf(net.minecraft.core.BlockPos(-420, -33, 700), null)) {
+            val packet = NavigationS2C(dim, pos)
+            assertEquals(packet, roundTrip(NavigationS2C.CODEC, packet))
+        }
+    }
 }
