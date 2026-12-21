@@ -663,5 +663,11 @@
   "random-perks-bingo.structure.stronghold": "Stronghold",
   "random-perks-bingo.structure.swamp_hut": "Swamp Hut",
   "random-perks-bingo.structure.trail_ruins": "Trail Ruins",
-  "random-perks-bingo.structure.trial_chambers": "Trial Chambers"
+  "random-perks-bingo.structure.trial_chambers": "Trial Chambers",
+  "random-perks-bingo.perk.artisan_carry.name": "Carry",
+  "random-perks-bingo.perk.artisan_carry.desc": "Sneak and right-click a chest or small friendly mob to carry it. Repeat on the ground to put it down.",
+  "random-perks-bingo.carry.lifted": "Carrying · Sneak and right-click the ground to put down",
+  "random-perks-bingo.carry.chest": "Cannot move this chest. Check that it is unlocked, unused and accessible.",
+  "random-perks-bingo.carry.space": "Not enough room. Choose a clear spot on the ground.",
+  "random-perks-bingo.carry.mob": "Cannot carry this mob."
 }

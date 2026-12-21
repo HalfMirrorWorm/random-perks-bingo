@@ -115,6 +115,8 @@ internal object PerkStatus {
                 val bonus = (100 * DelverPerks.GluttonousSnake.bonus(state)).roundToInt()
                 text("mining", (if (bonus >= 0) "+" else "") + bonus + "%", count)
             }
+            CarryService.PERK_ID -> if (CarryService.view(player) == 0) text("ready")
+                else Component.translatable("random-perks-bingo.carry.lifted")
             "artisan_trimmed_armor" -> {
                 val count = ArtisanPerks.TrimmedArmor.trimCount(player)
                 text("trims", count * ArtisanPerks.TrimmedArmor.HEALTH_PER_PIECE.toInt(), count)

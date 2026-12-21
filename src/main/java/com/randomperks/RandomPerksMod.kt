@@ -74,6 +74,8 @@ object RandomPerksMod : ModInitializer {
 
         // "变群友"的持久变形状态 (自维护 + 广播给客户端)
         PigMorphService.register()
+        // 潜行右键抱起先于普通骑乘、手持物交互。
+        com.randomperks.game.CarryService.register()
 
         // "驯龙高手": 骑乘其他生物并控制它们使用能力
         DragonTamerService.register()

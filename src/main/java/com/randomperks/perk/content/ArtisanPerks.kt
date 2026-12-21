@@ -3,6 +3,7 @@ package com.randomperks.perk.content
 import com.randomperks.effect.PerkEffects
 import com.randomperks.effect.PermanentEffects
 import com.randomperks.game.BigBackpackService
+import com.randomperks.game.CarryService
 import com.randomperks.game.MidasTouchService
 import com.randomperks.game.NyaAxeService
 import com.randomperks.game.PerkApplicationHistory
@@ -614,7 +615,17 @@ object ArtisanPerks {
         override fun onRemove(ctx: PerkContext) = BigBackpackService.normalize(ctx.player)
     }
 
+    /** 紫 · 匠造：潜行右键搬运箱子或小型友善生物。 */
+    object Carry : PerkDefinition {
+        override val id = CarryService.PERK_ID
+        override val rarity = PerkRarity.PURPLE
+        override val archetype = PerkArchetype.ARTISAN
+        override fun icon() = ItemStack(Items.CHEST)
+        override fun onRemove(ctx: PerkContext) = CarryService.remove(ctx.player)
+    }
+
     fun registerAll() {
+        PerkRegistry.register(Carry)
         PerkRegistry.register(Supply)
         PerkRegistry.register(Toolkit)
         PerkRegistry.register(Builder)
