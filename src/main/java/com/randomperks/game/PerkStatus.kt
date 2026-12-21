@@ -125,6 +125,7 @@ internal object PerkStatus {
             "swift_wind_stride" -> condition(player.isSprinting, "sprint")
             "delver_cave_phantom" -> condition(DelverPerks.CavePhantom.isInCave(player), "cave")
             "swift_double_jump" -> text(PerkAbilityService.doubleJumpBlocked(player, state) ?: "ready")
+            BhopRules.PERK_ID -> condition(BhopRules.active(player), "inactive")
             CrawlService.PERK_ID -> text(when {
                 state.crawling -> "crawling"
                 CrawlService.canStart(player) -> "ready"

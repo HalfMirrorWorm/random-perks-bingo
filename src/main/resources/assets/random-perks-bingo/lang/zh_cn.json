@@ -401,6 +401,8 @@
   "random-perks-bingo.perk.swift_deep_breath.desc": "永久水下呼吸。",
   "random-perks-bingo.perk.swift_escape_plan.name": "逃跑计划",
   "random-perks-bingo.perk.swift_escape_plan.desc": "受到生物或玩家伤害后，获得速度 II 和抗性提升 I，持续 10 秒。",
+  "random-perks-bingo.perk.swift_bhop.name": "Bhop",
+  "random-perks-bingo.perk.swift_bhop.desc": "采用起源引擎式水平移动。按住跳跃连跳保速，空中侧移配合转向加速。",
   "random-perks-bingo.perk.swift_crawl.name": "趴下",
   "random-perks-bingo.perk.swift_crawl.desc": "在地面连按 4 次潜行键趴下，再连按 4 次起身。",
   "random-perks-bingo.perk.swift_dash.name": "冲刺",

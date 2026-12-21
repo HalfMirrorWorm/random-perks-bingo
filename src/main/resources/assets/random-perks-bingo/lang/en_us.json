@@ -401,6 +401,8 @@
   "random-perks-bingo.perk.swift_deep_breath.desc": "Permanent Water Breathing.",
   "random-perks-bingo.perk.swift_escape_plan.name": "Escape Plan",
   "random-perks-bingo.perk.swift_escape_plan.desc": "When a mob or player damages you, gain Speed II and Resistance I for 10 seconds.",
+  "random-perks-bingo.perk.swift_bhop.name": "Bhop",
+  "random-perks-bingo.perk.swift_bhop.desc": "Source-style movement. Hold jump to keep momentum. Strafe and turn midair to gain speed.",
   "random-perks-bingo.perk.swift_crawl.name": "Go Prone",
   "random-perks-bingo.perk.swift_crawl.desc": "Tap sneak 4 times on the ground to crawl. Repeat to stand up.",
   "random-perks-bingo.perk.swift_dash.name": "Dash",

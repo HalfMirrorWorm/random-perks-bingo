@@ -27,6 +27,7 @@
     "EdibleSugarMixin",
     "PlayerLandingMixin",
     "CrawlPoseMixin",
+    "BhopMovementMixin",
     "PlayerInventoryEquipMixin",
     "NightVisionControllerMixin",
     "PerkMenuToggleMixin",

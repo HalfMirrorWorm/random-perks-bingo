@@ -2,6 +2,7 @@ package com.randomperks.perk.content
 
 import com.randomperks.effect.PerkEffects
 import com.randomperks.effect.PermanentEffects
+import com.randomperks.game.BhopRules
 import com.randomperks.game.CrawlService
 import com.randomperks.game.DashRules
 import com.randomperks.game.PerkAbilityService
@@ -326,6 +327,14 @@ object SwiftPerks {
         override fun icon() = ItemStack(Items.SUGAR)
     }
 
+    /** 紫 · 疾风：水平速度由地面摩擦与方向加速决定。 */
+    object Bhop : PerkDefinition {
+        override val id = BhopRules.PERK_ID
+        override val rarity = PerkRarity.PURPLE
+        override val archetype = PerkArchetype.SWIFT
+        override fun icon() = ItemStack(Items.RABBIT_HIDE)
+    }
+
     /** 蓝 · 疾风：在地面连按四次潜行键切换趴下。 */
     object Crawl : PerkDefinition {
         override val id = CrawlService.PERK_ID
@@ -405,6 +414,7 @@ object SwiftPerks {
         com.randomperks.perk.PerkRegistry.register(Cavalry)
         com.randomperks.perk.PerkRegistry.register(Omnimovement)
         com.randomperks.perk.PerkRegistry.register(EdibleSugar)
+        com.randomperks.perk.PerkRegistry.register(Bhop)
         com.randomperks.perk.PerkRegistry.register(Crawl)
         com.randomperks.perk.PerkRegistry.register(Dash)
     }
