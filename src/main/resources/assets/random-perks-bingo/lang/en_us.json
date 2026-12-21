@@ -669,5 +669,11 @@
   "random-perks-bingo.carry.lifted": "Carrying · Sneak and right-click the ground to put down",
   "random-perks-bingo.carry.chest": "Cannot move this chest. Check that it is unlocked, unused and accessible.",
   "random-perks-bingo.carry.space": "Not enough room. Choose a clear spot on the ground.",
-  "random-perks-bingo.carry.mob": "Cannot carry this mob."
+  "random-perks-bingo.carry.mob": "Cannot carry this mob.",
+  "random-perks-bingo.perk.summon_flying_cat.name": "Flying Cat",
+  "random-perks-bingo.perk.summon_flying_cat.desc": "Use a firework rocket on a teammate to launch them. Sneak to get off. The first landing is safe.",
+  "random-perks-bingo.flying_cat.launch": "Flying Cat · %s launched you! Press %s to dismount.",
+  "random-perks-bingo.flying_cat.busy": "Your teammate cannot ride a rocket right now.",
+  "random-perks-bingo.flying_cat.blocked": "Not enough space above your teammate.",
+  "random-perks-bingo.flying_cat.failed": "Launch failed. Your rocket was not consumed."
 }

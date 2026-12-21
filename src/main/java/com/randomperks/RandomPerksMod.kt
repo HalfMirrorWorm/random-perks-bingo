@@ -76,6 +76,7 @@ object RandomPerksMod : ModInitializer {
         PigMorphService.register()
         // 潜行右键抱起先于普通骑乘、手持物交互。
         com.randomperks.game.CarryService.register()
+        com.randomperks.game.FlyingCatService.register()
 
         // "驯龙高手": 骑乘其他生物并控制它们使用能力
         DragonTamerService.register()

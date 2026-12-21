@@ -1,6 +1,7 @@
 package com.randomperks.perk.content
 
 import com.randomperks.effect.PerkEffects
+import com.randomperks.game.FlyingCatService
 import com.randomperks.game.LoyalGuardService
 import com.randomperks.game.PerkApplicationHistory
 import com.randomperks.game.PerkBoostQuery
@@ -477,7 +478,16 @@ object SummonPerks {
         }
     }
 
+    /** 紫 · 唤法：使用烟花火箭搭载一名队友升空。 */
+    object FlyingCat : PerkDefinition {
+        override val id = FlyingCatService.PERK_ID
+        override val rarity = PerkRarity.PURPLE
+        override val archetype = PerkArchetype.SUMMON
+        override fun icon() = ItemStack(Items.FIREWORK_ROCKET)
+    }
+
     fun registerAll() {
+        PerkRegistry.register(FlyingCat)
         PerkRegistry.register(DragonTamer)
         PerkRegistry.register(Insomnia)
         PerkRegistry.register(RemoteTransfer)

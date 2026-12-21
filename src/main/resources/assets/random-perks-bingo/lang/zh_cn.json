@@ -669,5 +669,11 @@
   "random-perks-bingo.carry.lifted": "抱起中 · 潜行右键地面放下",
   "random-perks-bingo.carry.chest": "无法搬动此箱子，请确认箱子未上锁、无人使用且可以操作。",
   "random-perks-bingo.carry.space": "放不下，请选择有足够空间的地面。",
-  "random-perks-bingo.carry.mob": "无法抱起这只生物。"
+  "random-perks-bingo.carry.mob": "无法抱起这只生物。",
+  "random-perks-bingo.perk.summon_flying_cat.name": "飞天猫",
+  "random-perks-bingo.perk.summon_flying_cat.desc": "手持烟花火箭右键队友，使其随火箭升空。可潜行脱离，首次落地免摔伤。",
+  "random-perks-bingo.flying_cat.launch": "【飞天猫】%s 带你升空，按 %s 提前脱离。",
+  "random-perks-bingo.flying_cat.busy": "队友现在无法乘坐火箭。",
+  "random-perks-bingo.flying_cat.blocked": "队友上方空间不足，无法发射。",
+  "random-perks-bingo.flying_cat.failed": "发射失败，未消耗烟花火箭。"
 }

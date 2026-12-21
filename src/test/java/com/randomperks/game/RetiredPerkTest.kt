@@ -15,7 +15,7 @@ class RetiredPerkTest {
             val all = PerkRegistry.all
             assertEquals(listOf("mythic_creative_flash"), all.filter { it.rarity == PerkRarity.MYTHIC }.map { it.id })
             assertEquals(13, all.count { it.rarity == PerkRarity.TRAIT })
-            assertEquals(156, all.count { it.id != "seeker_lay_flat" })
+            assertEquals(157, all.count { it.id != "seeker_lay_flat" })
             assertEquals(PerkRarity.MYTHIC, PerkRegistry.historyRarity(PerkRegistry.RETIRED_ID))
             assertNull(javaClass.classLoader.getResource("com/randomperks/mixin/WorldBlockChangeMixin.class"))
         } finally {

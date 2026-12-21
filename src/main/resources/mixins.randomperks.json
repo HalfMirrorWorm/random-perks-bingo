@@ -28,6 +28,7 @@
     "PlayerLandingMixin",
     "CrawlPoseMixin",
     "CarriedMobMixin",
+    "FlyingCatRocketMixin",
     "BhopMovementMixin",
     "PlayerInventoryEquipMixin",
     "NightVisionControllerMixin",

@@ -73,6 +73,7 @@ object BingoLifecycle {
     private fun resetAll() {
         // 必须在清空 memory 之前: 让还处于"灵魂出窍"状态的玩家结束灵魂相机
         SoulOutService.clear()
+        ServerHolder.server?.playerList?.players?.forEach { com.randomperks.game.FlyingCatService.detach(it) }
 
         // GAME_ENDED 之外的生命周期入口 (GAME_RESET / CLOSE / 直接开下一局) 也必须
         // 走一遍 onRemove, 否则词条自己的清理逻辑 (物品、召唤物、天气、服务状态等) 会被跳过

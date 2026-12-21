@@ -30,6 +30,11 @@ class ActionSettlementTest {
         checkResult("perk/content/HunterPerks\$StrikeIron", "onHit", "addFreshEntity")
     }
 
+    @Test fun `flying cat checks both rocket insertion and passenger mounting`() {
+        checkResult("game/FlyingCatService", "launch", "addFreshEntity")
+        checkResult("game/FlyingCatService", "launch", "startRiding")
+    }
+
     @Test
     fun `summoning checks actual entity insertion`() {
         for ((owner, method) in mapOf(
