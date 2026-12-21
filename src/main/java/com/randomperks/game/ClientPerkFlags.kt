@@ -18,6 +18,8 @@ object ClientPerkFlags {
     @JvmField
     var suppressedDownside: String = ""
 
+    var crawlingPlayer: java.util.UUID? = null
+
     @JvmStatic
     fun has(id: String): Boolean = id in ownedPerkIds
 

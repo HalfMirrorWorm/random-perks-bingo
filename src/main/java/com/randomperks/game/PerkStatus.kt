@@ -125,6 +125,11 @@ internal object PerkStatus {
             "swift_wind_stride" -> condition(player.isSprinting, "sprint")
             "delver_cave_phantom" -> condition(DelverPerks.CavePhantom.isInCave(player), "cave")
             "swift_double_jump" -> text(PerkAbilityService.doubleJumpBlocked(player, state) ?: "ready")
+            CrawlService.PERK_ID -> text(when {
+                state.crawling -> "crawling"
+                CrawlService.canStart(player) -> "ready"
+                else -> "inactive"
+            })
             DashRules.PERK_ID -> when {
                 (state.cooldowns[id] ?: 0L) > now -> cooldown(id)
                 DashRules.velocityIfReady(player, now, state.cooldowns[id] ?: 0L) != null -> text("ready")

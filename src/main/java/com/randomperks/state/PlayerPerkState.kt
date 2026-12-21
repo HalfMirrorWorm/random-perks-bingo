@@ -66,11 +66,15 @@ class PlayerPerkState(val uuid: UUID) {
         return if (self) ownCards else publicCards
     }
 
+    // 主动趴下仅属于本次连接，不写入存档。
+    internal var crawling = false
+
     internal var listMembers: List<com.randomperks.game.PerkOfferService.Member>? = null
     internal var listStatus: com.randomperks.network.PerkStatusS2C? = null
 
     internal fun clearViews() {
         closeMenu()
+        crawling = false
         cardsTick = null
         ownCards = emptyList()
         publicCards = emptyList()

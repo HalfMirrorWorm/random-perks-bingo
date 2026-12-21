@@ -69,6 +69,7 @@ object RandomPerksMod : ModInitializer {
 
         // 驱动词条周期回调与重生重挂
         PerkTickService.register()
+        com.randomperks.game.CrawlService.register()
         com.randomperks.game.NavigatorService.register()
 
         // "变群友"的持久变形状态 (自维护 + 广播给客户端)

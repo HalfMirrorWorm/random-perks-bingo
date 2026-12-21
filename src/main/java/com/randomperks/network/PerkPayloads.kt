@@ -751,6 +751,32 @@ class DoubleJumpC2S : CustomPacketPayload {
     override fun type() = ID
 }
 
+/** 地面连续四次按下潜行键后发送，服务器决定切换结果。 */
+class CrawlToggleC2S : CustomPacketPayload {
+    companion object {
+        val ID = CustomPacketPayload.Type<CrawlToggleC2S>(Identifier.fromNamespaceAndPath("random-perks-bingo", "crawl_toggle"))
+        val CODEC: StreamCodec<RegistryFriendlyByteBuf, CrawlToggleC2S> = StreamCodec.ofMember(
+            { _, _ -> },
+            { _ -> CrawlToggleC2S() },
+        )
+    }
+
+    override fun type() = ID
+}
+
+/** 本地玩家也会计算期望姿势，其他玩家通过原版实体数据同步。 */
+data class CrawlStateS2C(val active: Boolean) : CustomPacketPayload {
+    companion object {
+        val ID = CustomPacketPayload.Type<CrawlStateS2C>(Identifier.fromNamespaceAndPath("random-perks-bingo", "crawl_state"))
+        val CODEC: StreamCodec<RegistryFriendlyByteBuf, CrawlStateS2C> = StreamCodec.ofMember(
+            { value, buf -> buf.writeBoolean(value.active) },
+            { buf -> CrawlStateS2C(buf.readBoolean()) },
+        )
+    }
+
+    override fun type() = ID
+}
+
 /** C2S: 客户端请求冲刺 (服务端验证词条与状态) */
 class DashC2S : CustomPacketPayload {
     companion object {

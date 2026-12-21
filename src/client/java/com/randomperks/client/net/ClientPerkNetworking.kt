@@ -29,6 +29,9 @@ import com.randomperks.network.PerkCatalogRequestC2S
 import com.randomperks.network.PerkCatalogS2C
 import com.randomperks.network.PerkListRequestC2S
 import com.randomperks.client.render.NavigatorRenderer
+import com.randomperks.client.CrawlInput
+import com.randomperks.game.CrawlService
+import com.randomperks.network.CrawlStateS2C
 import com.randomperks.network.NavigationS2C
 import com.randomperks.network.PerkListS2C
 import com.randomperks.network.ListMode
@@ -172,6 +175,13 @@ object ClientPerkNetworking {
             }
         }
 
+        ClientPlayNetworking.registerGlobalReceiver(CrawlStateS2C.ID) { packet, context ->
+            context.client().execute {
+                ClientPerkFlags.crawlingPlayer = if (packet.active && hasPerk(CrawlService.PERK_ID))
+                    context.client().player?.uuid else null
+            }
+        }
+
         ClientPlayNetworking.registerGlobalReceiver(NavigationS2C.ID) { packet, context ->
             context.client().execute { NavigatorRenderer.update(packet) }
         }
@@ -179,6 +189,7 @@ object ClientPerkNetworking {
         ClientPlayNetworking.registerGlobalReceiver(PerkAbilitySyncS2C.ID) { payload, context ->
             context.client().execute {
                 ownedPerkIds = payload.perkIds.toSet()
+                if (!hasPerk(CrawlService.PERK_ID)) CrawlInput.reset()
                 if (!hasPerk(com.randomperks.perk.content.SeekerPerks.Navigator.id)) NavigatorRenderer.clear()
                 // 同步给 main 源集的镜像 —— mixin 那边引用不到 client 源集的类
                 ClientPerkFlags.ownedPerkIds = ownedPerkIds
@@ -471,6 +482,7 @@ object ClientPerkNetworking {
 
     fun reset() {
         ownedPerkIds = emptySet()
+        CrawlInput.reset()
         ClientPerkFlags.ownedPerkIds = emptySet()
         ClientPerkFlags.suppressedDownside = ""
         GlowMarkState.clear()

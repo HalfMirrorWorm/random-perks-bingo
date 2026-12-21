@@ -1,6 +1,7 @@
 package com.randomperks.network
 
 import com.randomperks.RandomPerksMod
+import com.randomperks.game.CrawlService
 import com.randomperks.game.PerkAbilityService
 import com.randomperks.game.PerkBoostQuery
 import com.randomperks.game.PerkOfferService
@@ -54,6 +55,8 @@ object PerkNetworking {
         PayloadTypeRegistry.serverboundPlay().register(PerkCatalogRequestC2S.ID, PerkCatalogRequestC2S.CODEC)
         PayloadTypeRegistry.serverboundPlay().register(PerkActivateC2S.ID, PerkActivateC2S.CODEC)
         PayloadTypeRegistry.serverboundPlay().register(DoubleJumpC2S.ID, DoubleJumpC2S.CODEC)
+        PayloadTypeRegistry.serverboundPlay().register(CrawlToggleC2S.ID, CrawlToggleC2S.CODEC)
+        PayloadTypeRegistry.clientboundPlay().register(CrawlStateS2C.ID, CrawlStateS2C.CODEC)
         PayloadTypeRegistry.serverboundPlay().register(DashC2S.ID, DashC2S.CODEC)
         PayloadTypeRegistry.clientboundPlay().register(StealOpenS2C.ID, StealOpenS2C.CODEC)
         PayloadTypeRegistry.clientboundPlay().register(ItemSelectOpenS2C.ID, ItemSelectOpenS2C.CODEC)
@@ -164,6 +167,11 @@ object PerkNetworking {
             context.server().execute {
                 PerkAbilityService.handleDoubleJump(player)
             }
+        }
+
+        ServerPlayNetworking.registerGlobalReceiver(CrawlToggleC2S.ID) { _, context ->
+            val player = context.player()
+            context.server().execute { CrawlService.toggle(player) }
         }
 
         ServerPlayNetworking.registerGlobalReceiver(DashC2S.ID) { _, context ->

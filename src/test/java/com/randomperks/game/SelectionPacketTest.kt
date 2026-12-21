@@ -168,4 +168,11 @@ class SelectionPacketTest {
             assertEquals(packet, roundTrip(NavigationS2C.CODEC, packet))
         }
     }
+
+    @Test fun `crawl toggle has no arguments and state sync works in both directions`() {
+        assertEquals(CrawlToggleC2S.ID, roundTrip(CrawlToggleC2S.CODEC, CrawlToggleC2S()).type())
+        for (active in listOf(false, true)) {
+            assertEquals(active, roundTrip(CrawlStateS2C.CODEC, CrawlStateS2C(active)).active)
+        }
+    }
 }

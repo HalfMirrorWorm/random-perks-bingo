@@ -68,6 +68,7 @@ object AbilityHandler {
 
     fun register() {
         ClientTickEvents.END_CLIENT_TICK.register { client ->
+            CrawlInput.tick(client)
             val player = client.player
             if (player?.vehicle == null) rememberVertical(-1, 0.0)
             if (player == null || client.gui.screen() != null) {

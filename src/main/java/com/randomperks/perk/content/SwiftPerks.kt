@@ -2,6 +2,7 @@ package com.randomperks.perk.content
 
 import com.randomperks.effect.PerkEffects
 import com.randomperks.effect.PermanentEffects
+import com.randomperks.game.CrawlService
 import com.randomperks.game.DashRules
 import com.randomperks.game.PerkAbilityService
 import com.randomperks.game.PerkBoostQuery
@@ -325,6 +326,17 @@ object SwiftPerks {
         override fun icon() = ItemStack(Items.SUGAR)
     }
 
+    /** 蓝 · 疾风：在地面连按四次潜行键切换趴下。 */
+    object Crawl : PerkDefinition {
+        override val id = CrawlService.PERK_ID
+        override val rarity = PerkRarity.BLUE
+        override val archetype = PerkArchetype.SWIFT
+        override fun icon() = ItemStack(Items.OAK_TRAPDOOR)
+
+        override fun onRespawn(ctx: PerkContext) = CrawlService.stop(ctx.player, ctx.state)
+        override fun onRemove(ctx: PerkContext) = CrawlService.stop(ctx.player, ctx.state)
+    }
+
     /** 金 · 疾风: **冲刺** —— 在空中按下潜行键，朝视线方向冲刺，冷却 3 秒。
      *  由客户端 AbilityHandler 检测按键, 服务端 PerkAbilityService.handleDash 验证并施加冲量。 */
     object Dash : PerkDefinition {
@@ -393,6 +405,7 @@ object SwiftPerks {
         com.randomperks.perk.PerkRegistry.register(Cavalry)
         com.randomperks.perk.PerkRegistry.register(Omnimovement)
         com.randomperks.perk.PerkRegistry.register(EdibleSugar)
+        com.randomperks.perk.PerkRegistry.register(Crawl)
         com.randomperks.perk.PerkRegistry.register(Dash)
     }
 }
