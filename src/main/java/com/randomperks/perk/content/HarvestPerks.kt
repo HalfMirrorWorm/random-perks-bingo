@@ -3,6 +3,10 @@ package com.randomperks.perk.content
 import com.randomperks.effect.PerkEffects
 import com.randomperks.game.BoneMealFlowerService
 import com.randomperks.game.ChickenDyeService
+import com.randomperks.game.ClientPerkFlags
+import com.randomperks.state.PerkStateManager
+import net.minecraft.core.component.DataComponents
+import net.minecraft.world.entity.player.Player
 import com.randomperks.game.FungalInfectionService
 import com.randomperks.game.KelpToBoneService
 import com.randomperks.game.PerkBoostQuery
@@ -18,6 +22,7 @@ import com.randomperks.perk.PerkRegistry
 import com.randomperks.perk.PerkRarity
 import net.minecraft.world.level.block.state.BlockState
 import net.minecraft.server.level.ServerLevel
+import net.minecraft.server.level.ServerPlayer
 import net.minecraft.core.BlockPos
 import net.minecraft.world.item.enchantment.Enchantments
 import net.minecraft.world.entity.EquipmentSlot
@@ -833,6 +838,28 @@ object HarvestPerks {
         }
     }
 
+    /** 紫 · 丰饶：通过原版可食用判定后，直接结算这一份食物。 */
+    object WolfDown : PerkDefinition {
+        override val id = "harvest_wolf_down"
+        override val rarity = PerkRarity.PURPLE
+        override val archetype = PerkArchetype.HARVEST
+        override fun icon() = ItemStack(Items.COOKED_PORKCHOP)
+
+        internal fun applies(stack: ItemStack, owns: (String) -> Boolean): Boolean {
+            if (stack.isEmpty || !owns(id)) return false
+            // 「冰！」通过 EdibleSugarMixin 赋予糖进食行为，糖本身没有 FOOD 组件。
+            if (stack.`is`(Items.SUGAR) && owns(SwiftPerks.EdibleSugar.id)) return true
+            return stack.has(DataComponents.FOOD) && stack.has(DataComponents.CONSUMABLE)
+        }
+
+        fun canSkip(player: Player, stack: ItemStack): Boolean {
+            if (player.level().isClientSide) return player.isLocalPlayer && applies(stack, ClientPerkFlags::has)
+            if (player !is ServerPlayer) return false
+            val state = PerkStateManager.get(player.uuid) ?: return false
+            return applies(stack, state::hasPerk)
+        }
+    }
+
     /** 绿 · 丰饶: **细嚼慢咽** —— 进食食物期间, 受到的伤害 -75%
      *  (伤害修正在 LivingEntityDamageMixin) */
     object SlowChewing : PerkDefinition {
@@ -871,6 +898,7 @@ object HarvestPerks {
         PerkRegistry.register(KelpToBone)
         PerkRegistry.register(BoneMealFlowers)
         PerkRegistry.register(FungalInfection)
+        PerkRegistry.register(WolfDown)
         PerkRegistry.register(SlowChewing)
     }
 }

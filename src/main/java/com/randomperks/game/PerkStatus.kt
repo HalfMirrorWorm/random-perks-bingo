@@ -142,8 +142,12 @@ internal object PerkStatus {
                 else -> condition(player.mainHandItem.`is`(net.minecraft.world.item.Items.CLOCK), "clock")
             }
             "swift_auto_bridge" -> condition(AutoBridgePlan.canBridge(player), "inactive")
-            "harvest_slow_chewing" -> condition(player.isUsingItem &&
-                player.useItem.has(net.minecraft.core.component.DataComponents.FOOD), "eating")
+            HarvestPerks.WolfDown.id -> text("active")
+            "harvest_slow_chewing" -> text(when {
+                player.isUsingItem && player.useItem.has(net.minecraft.core.component.DataComponents.FOOD) -> "active"
+                state.hasPerk(HarvestPerks.WolfDown.id) -> "instant_meals"
+                else -> "eating"
+            })
             "swift_speed", "swift_feather_fall", "swift_jump", "hunter_vitality", "artisan_toughness",
             "artisan_long_arms", "artisan_big_backpack", "delver_night_vision", "delver_haste", "swift_deep_breath",
             "seeker_village_hero", "swift_omnimovement", "delver_mining", "hunter_roly_poly" -> text("active")
