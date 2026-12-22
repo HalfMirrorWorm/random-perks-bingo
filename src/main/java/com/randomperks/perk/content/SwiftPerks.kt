@@ -396,7 +396,16 @@ object SwiftPerks {
         override fun icon() = ItemStack(Items.RABBIT_FOOT)
     }
 
+    /** 蓝 · 疾风：疾跑接触水面时连续弹跳。 */
+    object WaterSkip : PerkDefinition {
+        override val id = "swift_water_skip"
+        override val rarity = PerkRarity.BLUE
+        override val archetype = PerkArchetype.SWIFT
+        override fun icon() = ItemStack(Items.LILY_PAD)
+    }
+
     fun registerAll() {
+        com.randomperks.perk.PerkRegistry.register(WaterSkip)
         com.randomperks.perk.PerkRegistry.register(AutoBridge)
         com.randomperks.perk.PerkRegistry.register(DeepBreath)
         com.randomperks.perk.PerkRegistry.register(EscapePlan)

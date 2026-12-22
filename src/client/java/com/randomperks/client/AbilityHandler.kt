@@ -137,6 +137,9 @@ object AbilityHandler {
                 }
             }
 
+            // 二段跳、冲刺优先。水上漂只接管疾跑中即将触水的下落。
+            if (!sneakPressed) com.randomperks.game.WaterSkipRules.predict(player)
+
             // 给原版 checkGliding 的让位开关 (下一 tick 生效):
             // 二段跳还没用 → 优先二段跳; 二段跳后仍按住 → 继续压住滑翔, 直到松手后的下一次按下
             DoubleJumpGlideGate.suppress = hasPerk && canDoubleJump &&

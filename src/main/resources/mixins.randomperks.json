@@ -29,6 +29,7 @@
     "CrawlPoseMixin",
     "CarriedMobMixin",
     "OreCacheMixin",
+    "DismantlingTableMixin",
     "FlyingCatRocketMixin",
     "BhopMovementMixin",
     "PlayerInventoryEquipMixin",

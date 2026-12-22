@@ -182,6 +182,7 @@ internal object PerkStatus {
             "artisan_shared_fortune" -> text("sharing", SharedFortuneService.recipientCount(player))
             "artisan_revive_armor" -> text(if (memory[ReviveArmorService.USED_KEY] == "1") "spent" else "ready")
             "artisan_nya_axe" -> text(if (NyaAxeService.hasUsed(player)) "spent" else "granted")
+            "swift_water_skip", "artisan_dismantling_table",
             com.randomperks.perk.content.SeekerPerks.OreCache.id,
             "swift_life_bucket", "swift_escape_plan", "hunter_vampire", "hunter_predator",
             "hunter_hedgehog", "hunter_first_aid_punch", "hunter_spider_weaving", "hunter_bounty_hunter", HunterPerks.StrikeIron.id,

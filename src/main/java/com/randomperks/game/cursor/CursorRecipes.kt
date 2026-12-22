@@ -1,5 +1,6 @@
 package com.randomperks.game.cursor
 
+import com.randomperks.game.CraftingPattern
 import net.minecraft.server.level.ServerLevel
 import net.minecraft.world.item.Item
 import net.minecraft.world.item.ItemStack
@@ -83,24 +84,11 @@ internal class CursorRecipes(recipes: Sequence<Recipe<*>>) {
     data class Step(val item: Item, val make: Formula? = null)
 
     private val byOutput = recipes.mapNotNull { recipe ->
-        if (recipe.isSpecial) return@mapNotNull null
-        when (recipe.javaClass) {
-            ShapedRecipe::class.java -> {
-                recipe as ShapedRecipe
-                Formula(recipe, recipe.assemble(CraftingInput.EMPTY).item,
-                    recipe.ingredients.map { it.orElse(null) }, recipe.width)
-            }
-            ShapelessRecipe::class.java -> {
-                recipe as ShapelessRecipe
-                val inputs = recipe.placementInfo().ingredients()
-                Formula(recipe, recipe.assemble(CraftingInput.EMPTY).item,
-                    inputs + List((3 - inputs.size % 3) % 3) { null }, 3)
-            }
-            SmeltingRecipe::class.java -> {
-                recipe as SmeltingRecipe
-                Formula(recipe, recipe.assemble(SingleRecipeInput(ItemStack.EMPTY)).item, listOf(recipe.input()), 1)
-            }
-            else -> null
+        if (recipe is SmeltingRecipe && !recipe.isSpecial) {
+            Formula(recipe, recipe.assemble(SingleRecipeInput(ItemStack.EMPTY)).item, listOf(recipe.input()), 1)
+        } else {
+            val pattern = CraftingPattern.of(recipe) ?: return@mapNotNull null
+            Formula(recipe, pattern.result.item, pattern.slots, pattern.width)
         }
     }.filter { it.slots.size in 1..9 && it.slots.any { slot -> slot != null } }.groupBy { it.output }
 

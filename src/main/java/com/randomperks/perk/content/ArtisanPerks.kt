@@ -624,7 +624,16 @@ object ArtisanPerks {
         override fun onRemove(ctx: PerkContext) = CarryService.remove(ctx.player)
     }
 
+    /** 金 · 匠造：在工作台产物格按一份完整配方拆回材料。 */
+    object DismantlingTable : PerkDefinition {
+        override val id = "artisan_dismantling_table"
+        override val rarity = PerkRarity.GOLD
+        override val archetype = PerkArchetype.ARTISAN
+        override fun icon() = ItemStack(Items.CRAFTING_TABLE)
+    }
+
     fun registerAll() {
+        PerkRegistry.register(DismantlingTable)
         PerkRegistry.register(Carry)
         PerkRegistry.register(Supply)
         PerkRegistry.register(Toolkit)

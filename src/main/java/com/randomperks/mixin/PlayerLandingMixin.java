@@ -20,6 +20,11 @@ public class PlayerLandingMixin {
     @Shadow
     public ServerPlayer player;
 
+    @Inject(method = "handlePlayerKnownMovement", at = @At("TAIL"))
+    private void randomperks$waterSkip(net.minecraft.world.phys.Vec3 movement, CallbackInfo ci) {
+        com.randomperks.game.WaterSkipRules.onMovement(this.player, movement);
+    }
+
     @Inject(method = "handleMovePlayer(Lnet/minecraft/network/protocol/game/ServerboundMovePlayerPacket;)V", at = @At("TAIL"))
     private void randomperks$onLanded(ServerboundMovePlayerPacket packet, CallbackInfo ci) {
         if (!packet.isOnGround()) return;
