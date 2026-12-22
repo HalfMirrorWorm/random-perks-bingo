@@ -671,7 +671,7 @@
   "random-perks-bingo.carry.space": "Not enough room. Choose a clear spot on the ground.",
   "random-perks-bingo.carry.mob": "Cannot carry this mob.",
   "random-perks-bingo.perk.summon_flying_cat.name": "Flying Cat",
-  "random-perks-bingo.perk.summon_flying_cat.desc": "Gain 16 firework rockets. Use one on a teammate to launch them. Sneak to dismount. First landing is safe.",
+  "random-perks-bingo.perk.summon_flying_cat.desc": "Gain 16 firework rockets. Use one on a teammate to launch them. Sneak to dismount.",
   "random-perks-bingo.flying_cat.launch": "Flying Cat · %s launched you! Press %s to dismount.",
   "random-perks-bingo.flying_cat.busy": "Your teammate cannot ride a rocket right now.",
   "random-perks-bingo.flying_cat.blocked": "Not enough space above your teammate.",

@@ -12,6 +12,7 @@ import net.minecraft.world.item.component.FireworkExplosion
 import net.minecraft.world.item.component.Fireworks
 import net.minecraft.world.phys.AABB
 import java.lang.classfile.ClassFile
+import java.lang.classfile.instruction.FieldInstruction
 import java.lang.classfile.instruction.InvokeInstruction
 import java.util.UUID
 import kotlin.test.*
@@ -65,15 +66,12 @@ class FlyingCatTest {
         assertFalse(path.intersects(AABB(-1.0, 3.0, -1.0, 1.0, 4.0, 1.0)))
     }
 
-    @Test fun `landing protection is single use and tied to the launch dimension`() {
-        val memory = mutableMapOf("other" to "preserved")
-        assertFalse(FlyingCatService.consumeLanding(memory, "overworld"))
-        FlyingCatService.protectLanding(memory, "overworld")
-        assertTrue(FlyingCatService.consumeLanding(memory, "overworld"))
-        assertFalse(FlyingCatService.consumeLanding(memory, "overworld"))
-        FlyingCatService.protectLanding(memory, "overworld")
-        assertFalse(FlyingCatService.consumeLanding(memory, "nether"))
-        assertEquals(mapOf("other" to "preserved"), memory)
+    @Test fun `flying cat leaves fall damage and fall distance to vanilla`() {
+        val bytes = checkNotNull(FlyingCatService::class.java.getResourceAsStream("FlyingCatService.class"))
+            .use { it.readBytes() }
+        val code = ClassFile.of().parse(bytes).methods().flatMap { it.code().orElseThrow().toList() }
+        assertFalse(code.filterIsInstance<FieldInstruction>().any { it.name().equalsString("ALLOW_DAMAGE") })
+        assertFalse(code.filterIsInstance<InvokeInstruction>().any { it.name().equalsString("resetFallDistance") })
     }
 
     @Test fun `rocket hooks target only the original flight tick and explosion damage`() {
@@ -94,7 +92,7 @@ class FlyingCatTest {
             .use { it.readBytes() }
         val steps = ClassFile.of().parse(data).methods().single { it.methodName().equalsString("launch") }
             .code().orElseThrow().filterIsInstance<InvokeInstruction>().map { it.name().stringValue() }
-        val order = listOf("addFreshEntity", "startRiding", "setOnGround", "resetFallDistance", "consume", "recordTrigger")
+        val order = listOf("addFreshEntity", "startRiding", "setOnGround", "consume", "recordTrigger")
         assertEquals(order, steps.filter { it in order })
         assertTrue(steps.indexOf("discard") in steps.indexOf("startRiding") + 1 until steps.indexOf("consume"))
     }
