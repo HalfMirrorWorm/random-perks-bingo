@@ -66,7 +66,7 @@ object DismantlingTableService {
         }.thenBy { it.holder.value() !is ShapedRecipe }.thenBy { it.holder.id().identifier().toString() })
             .groupBy { it.result.item }
 
-    private fun find(player: ServerPlayer, carried: ItemStack): Plan? {
+    internal fun find(player: ServerPlayer, carried: ItemStack): Plan? {
         val level = player.level()
         val manager = level.getServer().recipeManager
         if (source !== manager) {

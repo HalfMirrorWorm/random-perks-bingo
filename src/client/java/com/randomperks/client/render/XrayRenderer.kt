@@ -7,6 +7,8 @@ import com.mojang.renderpearl.api.pipeline.CompareOp
 import com.mojang.renderpearl.api.pipeline.DepthStencilState
 import com.mojang.renderpearl.api.pipeline.RenderPipeline
 import com.randomperks.client.net.ClientPerkNetworking
+import com.randomperks.game.OreSurvey
+import com.randomperks.perk.content.DelverPerks
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderContext
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents
@@ -96,6 +98,9 @@ object XrayRenderer {
     /** 一次扫描的结果: 矿石种类 → 该组可见轮廓段 */
     private var outlineSegments: Map<String, List<Segment>> = emptyMap()
     private var tickCounter = 0
+    private var survey: OreSurvey.Scan? = null
+    private var nextSurvey = 0
+    private var matches: Map<String, List<Segment>> = emptyMap()
 
     /** 一条可见棱段: 方块位置 + 沿哪个轴 + 两个垂直轴上的角位置 (0/1) */
     private class Segment(val pos: BlockPos, val axis: Int, val sa: Int, val sb: Int)
@@ -109,7 +114,36 @@ object XrayRenderer {
         return null
     }
 
+    private fun dowsing(client: Minecraft) {
+        val player = client.player
+        val level = client.level
+        val block = if (player != null && player.isShiftKeyDown && ClientPerkNetworking.hasPerk(DelverPerks.Dowsing.id))
+            OreSurvey.sample(player.mainHandItem) ?: OreSurvey.sample(player.offhandItem) else null
+        if (block == null || level == null || player == null) {
+            matches = emptyMap()
+            survey = null
+            return
+        }
+        val last = survey
+        val center = player.blockPosition()
+        val changed = last == null || last.level !== level || last.block !== block || last.origin.distSqr(center) > 64
+        if (changed) {
+            matches = emptyMap()
+            nextSurvey = tickCounter
+        }
+        if (tickCounter < nextSurvey) return
+        val scan = if (changed) OreSurvey.Scan(level, center, block, 32).also { survey = it } else last
+        if (scan.step()) {
+            val kind = oreKind(block.defaultBlockState()) ?: "ore"
+            matches = mapOf(kind to computeSegments(scan.found))
+            nextSurvey = tickCounter + RESCAN_INTERVAL_TICKS
+            survey = OreSurvey.Scan(level, center, block, 32)
+        }
+    }
+
     fun clear() {
+        survey = null
+        matches = emptyMap()
         outlineSegments = emptyMap()
         tickCounter = 0
     }
@@ -121,6 +155,7 @@ object XrayRenderer {
 
     /** 每秒扫描一次: 按种类收集矿石 → 计算并缓存各组可见轮廓段 */
     private fun tick(client: Minecraft) {
+        dowsing(client)
         tickCounter++
         if (tickCounter % RESCAN_INTERVAL_TICKS != 0) return
 
@@ -194,15 +229,20 @@ object XrayRenderer {
     }
 
     private fun render(context: LevelRenderContext) {
-        if (outlineSegments.isEmpty()) return
+        draw(context, outlineSegments, RADIUS)
+        draw(context, matches, 32)
+    }
+
+    private fun draw(context: LevelRenderContext, segmentsByKind: Map<String, List<Segment>>, radius: Int) {
+        if (segmentsByKind.isEmpty()) return
         val camera = context.levelState().cameraRenderState.pos
         val camX = camera.x
         val camY = camera.y
         val camZ = camera.z
-        val radius2 = (RADIUS * RADIUS).toDouble()
+        val radius2 = (radius * radius).toDouble()
         val pose = PoseStack()
         context.submitNodeCollector().submitCustomGeometry(pose, XRAY_LINES) { _, buffer ->
-            for ((kind, segments) in outlineSegments) {
+            for ((kind, segments) in segmentsByKind) {
                 if (segments.isEmpty()) continue
                 val rgb = ORE_COLORS[kind] ?: DEFAULT_COLOR
                 val r = (rgb shr 16) and 0xFF

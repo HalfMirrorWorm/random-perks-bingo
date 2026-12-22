@@ -632,7 +632,16 @@ object ArtisanPerks {
         override fun icon() = ItemStack(Items.CRAFTING_TABLE)
     }
 
+    /** 附魔剥离 */
+    object Extraction : PerkDefinition {
+        override val id = "artisan_extraction"
+        override val rarity = PerkRarity.PURPLE
+        override val archetype = PerkArchetype.ARTISAN
+        override fun icon() = ItemStack(Items.GRINDSTONE)
+    }
+
     fun registerAll() {
+        PerkRegistry.register(Extraction)
         PerkRegistry.register(DismantlingTable)
         PerkRegistry.register(Carry)
         PerkRegistry.register(Supply)

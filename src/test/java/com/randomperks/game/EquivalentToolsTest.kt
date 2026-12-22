@@ -96,6 +96,23 @@ class EquivalentToolsTest {
         }
     }
 
+    @Test fun `only ore blocks qualify including deep variants but never raw ores gems ingots or storage blocks`() {
+        assertSame(Blocks.IRON_ORE, OreSurvey.sample(ItemStack(Items.IRON_ORE)))
+        assertSame(Blocks.NETHER_QUARTZ_ORE, OreSurvey.sample(ItemStack(Items.NETHER_QUARTZ_ORE)))
+        assertEquals(OreSurvey.family(Blocks.IRON_ORE), OreSurvey.family(Blocks.DEEPSLATE_IRON_ORE))
+        assertNotEquals(OreSurvey.family(Blocks.GOLD_ORE), OreSurvey.family(Blocks.NETHER_GOLD_ORE))
+        for (item in listOf(Items.RAW_IRON, Items.IRON_INGOT, Items.IRON_BLOCK, Items.RAW_IRON_BLOCK,
+            Items.DIAMOND, Items.REDSTONE, Items.COAL, Items.ANCIENT_DEBRIS, Items.STONE, Items.DIAMOND_BLOCK))
+            assertNull(OreSurvey.sample(ItemStack(item)), item.toString())
+    }
+
+    @Test fun `a trench only extends into shovel terrain and avoids containers`() {
+        for (block in listOf(Blocks.DIRT, Blocks.SAND, Blocks.GRAVEL, Blocks.CLAY))
+            assertTrue(TrenchRules.diggable(block.defaultBlockState()))
+        for (block in listOf(Blocks.AIR, Blocks.STONE, Blocks.CHEST, Blocks.SUSPICIOUS_SAND, Blocks.BEDROCK))
+            assertFalse(TrenchRules.diggable(block.defaultBlockState()))
+    }
+
     @Test fun `gold speed never grants diamond tier and cursor selection checks harvestability`() {
         val gold = ItemStack(Items.GOLDEN_AXE)
         val iron = ItemStack(Items.IRON_SHOVEL)

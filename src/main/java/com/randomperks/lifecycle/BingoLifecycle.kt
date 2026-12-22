@@ -88,6 +88,8 @@ object BingoLifecycle {
         SharedFortuneService.clear()
         com.randomperks.game.NavigatorService.clear()
         com.randomperks.game.cursor.CursorService.clear()
+        com.randomperks.game.OreSurvey.clear()
+        com.randomperks.game.NecromancerService.clearAll()
         PigMorphService.clear()
         RandomPerksHooks.resetLineCounts()
         // 状态已经清空: 在线玩家身上可能还留着上一局的属性 / 无限效果 (离线玩家则由加入时的

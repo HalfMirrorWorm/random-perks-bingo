@@ -182,6 +182,11 @@ internal object PerkStatus {
             "artisan_shared_fortune" -> text("sharing", SharedFortuneService.recipientCount(player))
             "artisan_revive_armor" -> text(if (memory[ReviveArmorService.USED_KEY] == "1") "spent" else "ready")
             "artisan_nya_axe" -> text(if (NyaAxeService.hasUsed(player)) "spent" else "granted")
+            "summon_necromancer" -> Component.translatable("random-perks-bingo.extra.followers", NecromancerService.count(player.uuid))
+            "hunter_flying_axe" -> if (FlyingAxeService.busy(player))
+                Component.translatable("random-perks-bingo.extra.flight") else text("ready")
+            "delver_fine_touch", "delver_auto_smelt", "delver_salvage", "delver_dowsing", "delver_trench",
+            "delver_prospector", "artisan_extraction", "swift_climbing", "swift_vault",
             "swift_water_skip", "artisan_dismantling_table",
             com.randomperks.perk.content.SeekerPerks.OreCache.id,
             "swift_life_bucket", "swift_escape_plan", "hunter_vampire", "hunter_predator",

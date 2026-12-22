@@ -237,7 +237,7 @@ object HarvestPerks {
                     if (!player.isCreative) {
                         // 额外原木的掉落统一生成在主原木位置, 与主掉落堆在一起
                         PerkEffects.spawnBlockDrops(player, world, pos, nextState)
-                        nextState.spawnAfterBreak(world, next, tool, true)
+                        nextState.spawnAfterBreak(world, next, com.randomperks.game.MiningProducts.tool(player, tool), true)
                         tool.hurtAndBreak(1, player, EquipmentSlot.MAINHAND)
                     }
 

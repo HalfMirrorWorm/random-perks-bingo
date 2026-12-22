@@ -919,7 +919,17 @@ object HunterPerks {
         }
     }
 
+    /** 飞斧 */
+    object FlyingAxe : PerkDefinition {
+        override val id = "hunter_flying_axe"
+        override val rarity = PerkRarity.PURPLE
+        override val archetype = PerkArchetype.HUNTER
+        override fun icon() = ItemStack(Items.DIAMOND_AXE)
+        override fun onRemove(ctx: PerkContext) = com.randomperks.game.FlyingAxeService.recall(ctx.player)
+    }
+
     fun registerAll() {
+        PerkRegistry.register(FlyingAxe)
         PerkRegistry.register(Strength)
         PerkRegistry.register(Vitality)
         PerkRegistry.register(FirstAidPunch)

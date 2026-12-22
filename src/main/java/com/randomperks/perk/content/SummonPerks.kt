@@ -504,7 +504,19 @@ object SummonPerks {
         override fun onRemove(ctx: PerkContext) = CursorService.forget(ctx.player)
     }
 
+    /** 亡灵法师 */
+    object Necromancer : PerkDefinition {
+        override val id = "summon_necromancer"
+        override val rarity = PerkRarity.GOLD
+        override val archetype = PerkArchetype.SUMMON
+        override fun icon() = ItemStack(Items.WITHER_SKELETON_SKULL)
+        override fun onKill(ctx: PerkContext, victim: net.minecraft.world.entity.LivingEntity) =
+            com.randomperks.game.NecromancerService.raise(ctx.player, victim)
+        override fun onRemove(ctx: PerkContext) = com.randomperks.game.NecromancerService.clear(ctx.player.uuid)
+    }
+
     fun registerAll() {
+        PerkRegistry.register(Necromancer)
         PerkRegistry.register(Cursor)
         PerkRegistry.register(FlyingCat)
         PerkRegistry.register(DragonTamer)

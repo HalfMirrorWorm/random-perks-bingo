@@ -443,7 +443,7 @@ object DelverPerks {
                         // 掉落在主方块位置生成 (自动含时运/精准采集); 整批翻倍时按同一份结果生成两份
                         PerkEffects.spawnBlockDrops(player, world, pos, targetState, dropCopies)
                         // 挖掘经验仍按每块结算 (翻倍只翻物品)
-                        targetState.spawnAfterBreak(world, target, tool, true)
+                        targetState.spawnAfterBreak(world, target, com.randomperks.game.MiningProducts.tool(player, tool), true)
                     }
                     if (!player.isCreative) tool.hurtAndBreak(1, player, EquipmentSlot.MAINHAND)
                 }
@@ -484,7 +484,7 @@ object DelverPerks {
 
             // 按"矿石家族"比较: coal_ore 与 deepslate_coal_ore 是同一矿脉的两截,
             // 直接用方块实例比较会在深板岩交界处断开
-            val oreKey = oreKey(blockState.block)
+            val oreKey = com.randomperks.game.OreSurvey.family(blockState.block)
             val visited = HashSet<BlockPos>()
             val queue = ArrayDeque<BlockPos>()
             visited.add(pos)
@@ -501,7 +501,7 @@ object DelverPerks {
                             if (!visited.add(next)) continue
 
                             val chainState = world.getBlockState(next)
-                            if (oreKey(chainState.block) != oreKey) continue         // 同一矿脉 (含深板岩变种)
+                            if (com.randomperks.game.OreSurvey.family(chainState.block) != oreKey) continue         // 同一矿脉 (含深板岩变种)
                             if (tool.isEmpty) return                                 // 挖断了就停
                             // 只移除方块, 不在这里生成掉落 —— 掉落统一在下面按主矿石的结算结果处理
                             if (!world.destroyBlock(next, false, player)) continue
@@ -515,7 +515,7 @@ object DelverPerks {
                                 // 掉落在主矿石的位置生成 (自动含时运/精准采集), 与主矿石的掉落堆在一起
                                 PerkEffects.spawnBlockDrops(player, world, pos, chainState, dropCopies)
                                 // 挖矿经验仍按每块结算 (翻倍只翻物品)
-                                chainState.spawnAfterBreak(world, next, tool, true)
+                                chainState.spawnAfterBreak(world, next, com.randomperks.game.MiningProducts.tool(player, tool), true)
                             }
                             if (!player.isCreative) tool.hurtAndBreak(1, player, EquipmentSlot.MAINHAND)
                             broken++
@@ -525,12 +525,6 @@ object DelverPerks {
                     }
                 }
             }
-        }
-
-        /** 矿石"家族"键: 同命名空间下去掉 deepslate_ 前缀, 让原矿与深板岩变种算同一种 */
-        private fun oreKey(block: net.minecraft.world.level.block.Block): String {
-            val id = BuiltInRegistries.BLOCK.getKey(block)
-            return "${id.namespace}:${id.path.removePrefix("deepslate_")}"
         }
     }
 
@@ -613,7 +607,63 @@ object DelverPerks {
         override fun icon() = ItemStack(Items.IRON_SHOVEL)
     }
 
+    /** 精细操作 */
+    object FineTouch : PerkDefinition {
+        override val id = "delver_fine_touch"
+        override val rarity = PerkRarity.PURPLE
+        override val archetype = PerkArchetype.DELVER
+        override fun icon() = ItemStack(Items.FEATHER)
+    }
+
+    /** 自动冶炼 */
+    object AutoSmelt : PerkDefinition {
+        override val id = "delver_auto_smelt"
+        override val rarity = PerkRarity.PURPLE
+        override val archetype = PerkArchetype.DELVER
+        override fun icon() = ItemStack(Items.BLAST_FURNACE)
+    }
+
+    /** 物尽其用 */
+    object Salvage : PerkDefinition {
+        override val id = "delver_salvage"
+        override val rarity = PerkRarity.BLUE
+        override val archetype = PerkArchetype.DELVER
+        override fun icon() = ItemStack(Items.IRON_CHESTPLATE)
+    }
+
+    /** 探矿棒 */
+    object Dowsing : PerkDefinition {
+        override val id = "delver_dowsing"
+        override val rarity = PerkRarity.BLUE
+        override val archetype = PerkArchetype.DELVER
+        override fun icon() = ItemStack(Items.COPPER_ORE)
+    }
+
+    /** 掘地三尺 */
+    object Trench : PerkDefinition {
+        override val id = "delver_trench"
+        override val rarity = PerkRarity.BLUE
+        override val archetype = PerkArchetype.DELVER
+        override fun icon() = ItemStack(Items.DIAMOND_SHOVEL)
+    }
+
+    /** 地质勘探 */
+    object Prospector : PerkDefinition {
+        override val id = "delver_prospector"
+        override val rarity = PerkRarity.PURPLE
+        override val archetype = PerkArchetype.DELVER
+        override fun icon() = ItemStack(Items.SPYGLASS)
+        override fun onBlockBreak(ctx: PerkContext, pos: net.minecraft.core.BlockPos, blockState: BlockState) =
+            com.randomperks.game.OreSurvey.locate(ctx.player, pos, blockState)
+    }
+
     fun registerAll() {
+        PerkRegistry.register(FineTouch)
+        PerkRegistry.register(AutoSmelt)
+        PerkRegistry.register(Salvage)
+        PerkRegistry.register(Dowsing)
+        PerkRegistry.register(Trench)
+        PerkRegistry.register(Prospector)
         PerkRegistry.register(Equivalent)
         PerkRegistry.register(Mining)
         PerkRegistry.register(GluttonousSnake)

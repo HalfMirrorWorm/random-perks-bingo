@@ -101,11 +101,10 @@ internal class CursorSurvey {
         if (!level.removeBlock(pos, false)) return false
         state.block.destroy(level, pos, removed)
         tool.mineBlock(level, state, pos, player)
-        // 用原版战利品表结算，鼠标再去拾取实际掉落物（包括时运等附魔效果）。
-        state.block.playerDestroy(level, player, pos, state, null, before)
-        // 保留其他模组的事件通知，避免玩家手持工具的连锁效果越过鼠标的单格任务。
+        // 鼠标按原版掉落规划任务，避免玩家的临时精准采集或自动冶炼改变目标产物。
         breakingFor = player
         try {
+            state.block.playerDestroy(level, player, pos, state, null, before)
             PlayerBlockBreakEvents.AFTER.invoker().afterBlockBreak(level, player, pos, state, null)
         } finally {
             breakingFor = null

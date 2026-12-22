@@ -122,6 +122,9 @@ object RandomPerksMod : ModInitializer {
 
         // "TNT 投手" 的右键抛射
         TntThrowService.register()
+        com.randomperks.game.FlyingAxeService.register()
+        com.randomperks.game.NecromancerService.register()
+        com.randomperks.game.OreSurvey.register()
 
         // 世界事件 (击杀 / 破坏方块) → 词条
         PerkWorldEventService.register()

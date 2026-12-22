@@ -404,7 +404,25 @@ object SwiftPerks {
         override fun icon() = ItemStack(Items.LILY_PAD)
     }
 
+    /** 攀岩 */
+    object Climbing : PerkDefinition {
+        override val id = "swift_climbing"
+        override val rarity = PerkRarity.PURPLE
+        override val archetype = PerkArchetype.SWIFT
+        override fun icon() = ItemStack(Items.LADDER)
+    }
+
+    /** 翻越 */
+    object Vault : PerkDefinition {
+        override val id = "swift_vault"
+        override val rarity = PerkRarity.BLUE
+        override val archetype = PerkArchetype.SWIFT
+        override fun icon() = ItemStack(Items.OAK_FENCE)
+    }
+
     fun registerAll() {
+        com.randomperks.perk.PerkRegistry.register(Climbing)
+        com.randomperks.perk.PerkRegistry.register(Vault)
         com.randomperks.perk.PerkRegistry.register(WaterSkip)
         com.randomperks.perk.PerkRegistry.register(AutoBridge)
         com.randomperks.perk.PerkRegistry.register(DeepBreath)

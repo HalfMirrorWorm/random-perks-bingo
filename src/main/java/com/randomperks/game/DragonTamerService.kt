@@ -145,7 +145,7 @@ object DragonTamerService {
 
         val mob = target as? Mob ?: return false
         if (!mob.isAlive || mob.isRemoved) return false
-        if (PerkBoss.isBoss(mob.javaClass)) return false
+        if (PerkBoss.isBoss(mob.javaClass) || NecromancerService.isFollower(mob)) return false
 
         val state = PerkStateManager.get(rider.uuid) ?: return false
         val now = rider.level().getServer().tickCount.toLong()

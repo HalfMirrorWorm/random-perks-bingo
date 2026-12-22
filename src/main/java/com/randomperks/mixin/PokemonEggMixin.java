@@ -42,7 +42,7 @@ public class PokemonEggMixin {
         Entity target = result.getEntity();
         if (!(target instanceof LivingEntity living)) return;
         if (living instanceof Player) return;
-        if (PerkBoss.isBoss(living.getClass())) return;
+        if (PerkBoss.isBoss(living.getClass()) || com.randomperks.game.NecromancerService.isFollower(living)) return;
 
         var egg = SpawnEggItem.byId(living.getType());
         if (egg.isEmpty()) return;
