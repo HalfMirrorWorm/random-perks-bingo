@@ -1,5 +1,6 @@
 package com.randomperks.mixin;
 
+import com.randomperks.game.EquivalentTools;
 import com.randomperks.game.PerkBoostQuery;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
@@ -45,7 +46,7 @@ public class WallbreakerDropMixin {
         // 用 getDrops 传入的工具副本判断: 最后 1 点耐久可能已在 mineBlock 时断掉,
         // 此时主手已经是空的, 但这次破坏确实是用能挖黑曜石的镐完成的
         if (!(tool instanceof ItemStack toolStack)) return;
-        if (!toolStack.isCorrectToolForDrops(Blocks.OBSIDIAN.defaultBlockState())) return;
+        if (!EquivalentTools.canHarvest(player, toolStack, Blocks.OBSIDIAN.defaultBlockState())) return;
 
         // 空基岩掉落表可能返回不可变列表, 复制一份再追加
         List<ItemStack> drops = new ArrayList<>(cir.getReturnValue());

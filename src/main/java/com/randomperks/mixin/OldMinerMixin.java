@@ -1,6 +1,7 @@
 package com.randomperks.mixin;
 
 import com.randomperks.game.ClientPerkFlags;
+import com.randomperks.game.EquivalentTools;
 import com.randomperks.game.PerkBoostQuery;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.ItemTags;
@@ -47,7 +48,7 @@ public class OldMinerMixin {
         // 只对镐类方块生效, 避免给斧/锹类方块凭空发掉落
         if (!state.is(BlockTags.MINEABLE_WITH_PICKAXE)) return;
 
-        int heldTier = heldPickaxeTier(self.getInventory().getSelectedItem());
+        int heldTier = heldPickaxeTier(self, self.getInventory().getSelectedItem());
         int effectiveTier = Math.min(heldTier + 1, 5);  // 下界合金封顶
         int requiredTier = requiredTier(state);
         if (effectiveTier >= requiredTier) {
@@ -56,9 +57,9 @@ public class OldMinerMixin {
     }
 
     /** 手持物品的等级: 0=空手/非镐 (统一视为木镐), 1=木/金, 2=石, 3=铁, 4=钻石, 5=下界合金 */
-    private static int heldPickaxeTier(ItemStack stack) {
+    private static int heldPickaxeTier(Player player, ItemStack stack) {
         if (stack.isEmpty()) return 0;
-        if (!stack.is(ItemTags.PICKAXES)) return 0;   // 任何非镐物品都视为木镐
+        if (!EquivalentTools.countsAs(player, stack, ItemTags.PICKAXES)) return 0;
 
         if (stack.is(Items.NETHERITE_PICKAXE)) return 5;
         if (stack.is(Items.DIAMOND_PICKAXE)) return 4;
@@ -66,10 +67,10 @@ public class OldMinerMixin {
         if (stack.is(Items.STONE_PICKAXE)) return 2;
         if (stack.is(Items.WOODEN_PICKAXE) || stack.is(Items.GOLDEN_PICKAXE)) return 1;
 
-        // 模组镐: 按"已经能正确挖掘的代表性方块"推断等级
-        if (stack.isCorrectToolForDrops(Blocks.OBSIDIAN.defaultBlockState())) return 4;
-        if (stack.isCorrectToolForDrops(Blocks.DIAMOND_ORE.defaultBlockState())) return 3;
-        if (stack.isCorrectToolForDrops(Blocks.IRON_ORE.defaultBlockState())) return 2;
+        // 等效斧、锹及模组镐: 按"已经能正确挖掘的代表性方块"推断等级
+        if (EquivalentTools.canHarvest(player, stack, Blocks.OBSIDIAN.defaultBlockState())) return 4;
+        if (EquivalentTools.canHarvest(player, stack, Blocks.DIAMOND_ORE.defaultBlockState())) return 3;
+        if (EquivalentTools.canHarvest(player, stack, Blocks.IRON_ORE.defaultBlockState())) return 2;
         return 1;
     }
 

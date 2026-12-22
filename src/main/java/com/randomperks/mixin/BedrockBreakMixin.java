@@ -1,5 +1,6 @@
 package com.randomperks.mixin;
 
+import com.randomperks.game.EquivalentTools;
 import com.randomperks.game.ClientPerkFlags;
 import com.randomperks.game.PerkBoostQuery;
 import net.minecraft.core.BlockPos;
@@ -40,7 +41,7 @@ public class BedrockBreakMixin {
 
         BlockState obsidian = Blocks.OBSIDIAN.defaultBlockState();
         // 挖不动黑曜石就挖不动基岩 (与原版对黑曜石的等级要求一致)
-        if (!player.getMainHandItem().isCorrectToolForDrops(obsidian)) return;
+        if (!EquivalentTools.canHarvest(player, player.getMainHandItem(), obsidian)) return;
 
         boolean hasPerk;
         if (player.level().isClientSide()) {

@@ -69,6 +69,7 @@
     "FishingEnchantMixin",
     "BoneMealFlowerMixin",
     "MinerWristMixin",
+    "EquivalentToolsMixin",
     "OldMinerMixin",
     "BreakDecisionMixin",
     "BigBackpackInventoryMixin",

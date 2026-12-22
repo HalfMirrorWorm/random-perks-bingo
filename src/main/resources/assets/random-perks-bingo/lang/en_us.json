@@ -207,6 +207,8 @@
   "random-perks-bingo.perk.swift_omnimovement.name": "Omnimovement",
   "random-perks-bingo.perk.swift_omnimovement.desc": "Sprint in any direction.",
 
+  "random-perks-bingo.perk.delver_equivalent_tools.name": "Equivalent Tools",
+  "random-perks-bingo.perk.delver_equivalent_tools.desc": "Axes, pickaxes and shovels work interchangeably at their own mining speed and tier.",
   "random-perks-bingo.perk.delver_mining.name": "Miner's Wrist",
   "random-perks-bingo.perk.delver_mining.desc": "+15% mining speed; +25% more when mining ores.",
   "random-perks-bingo.perk.delver_gluttonous_snake.name": "Gluttonous Snake",

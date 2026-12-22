@@ -1,5 +1,6 @@
 package com.randomperks.mixin;
 
+import com.randomperks.game.EquivalentTools;
 import com.randomperks.game.ClientPerkFlags;
 import com.randomperks.game.PerkBoostQuery;
 import net.minecraft.server.level.ServerPlayer;
@@ -40,7 +41,7 @@ public class WallbreakerHarvestMixin {
         if (!hasPerk) return;
 
         // 与黑曜石完全相同的工具等级: 钻石/下界合金镐或等效模组镐
-        if (!self.getMainHandItem().isCorrectToolForDrops(Blocks.OBSIDIAN.defaultBlockState())) return;
+        if (!EquivalentTools.canHarvest(self, self.getMainHandItem(), Blocks.OBSIDIAN.defaultBlockState())) return;
 
         cir.setReturnValue(true);
     }

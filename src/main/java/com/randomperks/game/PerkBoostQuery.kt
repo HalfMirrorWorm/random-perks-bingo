@@ -11,6 +11,7 @@ import net.minecraft.world.food.FoodData
 import net.minecraft.world.food.FoodProperties
 import net.minecraft.world.entity.projectile.throwableitemprojectile.Snowball
 import net.minecraft.world.item.ItemStack
+import net.minecraft.tags.BlockTags
 import net.minecraft.tags.ItemTags
 import net.minecraft.server.level.ServerPlayer
 import net.minecraft.resources.Identifier
@@ -155,7 +156,9 @@ object PerkBoostQuery {
 
         val suppress = state.hasPerk(XRAY_PERK) &&
             !PerkDownsideSuppression.isSuppressed(state, XRAY_PERK) &&
-            player.mainHandItem.`is`(ItemTags.PICKAXES) &&
+            (player.mainHandItem.`is`(ItemTags.PICKAXES) ||
+                (blockState.`is`(BlockTags.MINEABLE_WITH_PICKAXE) || blockState.`is`(net.minecraft.world.level.block.Blocks.BEDROCK)) &&
+                    EquivalentTools.countsAs(player, player.mainHandItem, ItemTags.PICKAXES)) &&
             !player.isCreative &&
             player.random.nextFloat() < XRAY_SUPPRESS_CHANCE
         state.memory[XRAY_DECISION_KEY] = key

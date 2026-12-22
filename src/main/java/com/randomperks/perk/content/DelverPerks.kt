@@ -1,5 +1,6 @@
 package com.randomperks.perk.content
 
+import com.randomperks.game.EquivalentTools
 import com.randomperks.effect.PerkEffects
 import com.randomperks.effect.PermanentEffects
 import com.randomperks.game.PerkDownsideSuppression
@@ -310,7 +311,7 @@ object DelverPerks {
             // 否则只要持有八十/连锁就会凭空掉随机物品 (看起来像幸运矿工跨局残留)
             if (!ctx.state.hasPerk(id)) return
             if (ctx.player.isCreative) return                             // 创造模式不触发
-            if (!ctx.player.mainHandItem.`is`(ItemTags.PICKAXES)) return   // 用镐子挖
+            if (!EquivalentTools.countsAs(ctx.player, ctx.player.mainHandItem, ItemTags.PICKAXES)) return
 
             // 按"方块的需求镐等级"分档 (从高到低判; 1.21 没有"木镐"需求标签,
             // 以"掉落需要正确工具"兜底为木档 —— 石头/煤等)
@@ -398,7 +399,7 @@ object DelverPerks {
         override fun onBlockBreak(ctx: PerkContext, pos: BlockPos, blockState: BlockState) {
             val player = ctx.player
             val tool = player.mainHandItem
-            if (!tool.`is`(ItemTags.PICKAXES)) return          // 只认镐
+            if (!EquivalentTools.countsAs(player, tool, ItemTags.PICKAXES)) return
             if (!isStoneBlock(blockState)) return              // 只认石头类方块
             val world = player.level() as? ServerLevel ?: return
 
@@ -471,7 +472,7 @@ object DelverPerks {
         override fun onBlockBreak(ctx: PerkContext, pos: BlockPos, blockState: BlockState) {
             val player = ctx.player
             val tool = player.mainHandItem
-            if (!tool.`is`(ItemTags.PICKAXES)) return          // 只认镐
+            if (!EquivalentTools.countsAs(player, tool, ItemTags.PICKAXES)) return
             if (!PerkBoostQuery.isOreBlock(blockState)) return                // 只认矿石
             if (!player.hasCorrectToolForDrops(blockState)) return         // 挖了也不掉落的矿石不触发
             val world = player.level() as? ServerLevel ?: return
@@ -604,7 +605,16 @@ object DelverPerks {
             SoulOutService.end(ctx.player, ctx.state)
     }
 
+    /** 紫 · 深掘：斧、镐、锹按手中工具的材质互相替用。 */
+    object Equivalent : PerkDefinition {
+        override val id = EquivalentTools.ID
+        override val rarity = PerkRarity.PURPLE
+        override val archetype = PerkArchetype.DELVER
+        override fun icon() = ItemStack(Items.IRON_SHOVEL)
+    }
+
     fun registerAll() {
+        PerkRegistry.register(Equivalent)
         PerkRegistry.register(Mining)
         PerkRegistry.register(GluttonousSnake)
         PerkRegistry.register(Unforgettable)

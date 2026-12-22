@@ -207,6 +207,8 @@
   "random-perks-bingo.perk.swift_omnimovement.name": "全向移动",
   "random-perks-bingo.perk.swift_omnimovement.desc": "可朝任意方向疾跑。",
 
+  "random-perks-bingo.perk.delver_equivalent_tools.name": "等效工具",
+  "random-perks-bingo.perk.delver_equivalent_tools.desc": "斧、镐和锹可以互相替用，挖掘速度和采集等级取决于手中工具的材质。",
   "random-perks-bingo.perk.delver_mining.name": "矿工手腕",
   "random-perks-bingo.perk.delver_mining.desc": "挖掘速度 +15%；挖掘矿石时额外 +25%。",
   "random-perks-bingo.perk.delver_gluttonous_snake.name": "贪吃蛇",

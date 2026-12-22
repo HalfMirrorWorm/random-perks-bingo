@@ -1,5 +1,6 @@
 package com.randomperks.perk.content
 
+import com.randomperks.game.EquivalentTools
 import com.randomperks.effect.PerkEffects
 import com.randomperks.game.BoneMealFlowerService
 import com.randomperks.game.ChickenDyeService
@@ -210,7 +211,7 @@ object HarvestPerks {
         override fun onBlockBreak(ctx: PerkContext, pos: BlockPos, blockState: BlockState) {
             val player = ctx.player
             val tool = player.mainHandItem
-            if (!tool.`is`(ItemTags.AXES)) return
+            if (!EquivalentTools.countsAs(player, tool, ItemTags.AXES)) return
             if (!blockState.`is`(BlockTags.LOGS)) return
             val world = player.level() as? ServerLevel ?: return
 

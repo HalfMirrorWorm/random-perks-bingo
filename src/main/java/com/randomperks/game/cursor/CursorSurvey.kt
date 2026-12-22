@@ -1,5 +1,6 @@
 package com.randomperks.game.cursor
 
+import com.randomperks.game.EquivalentTools
 import com.randomperks.game.PerkBoostQuery
 import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents
 import net.minecraft.core.BlockPos
@@ -67,15 +68,16 @@ internal class CursorSurvey {
 
     fun candidates(player: ServerPlayer, ignored: Set<BlockPos>): Map<Item, Site> = buildMap {
         if (!player.mayBuild()) return@buildMap
+        val equivalent = EquivalentTools.enabled(player)
         for ((item, positions) in found) {
             for (pos in positions) {
                 if (pos in ignored || !accessible(player, pos)) continue
                 val state = player.level().getBlockState(pos)
                 if (resource(state) !== item) continue
-                val tool = tool(player.inventory.nonEquipmentItems, state, item) ?: break
+                val tool = tool(player.inventory.nonEquipmentItems, state, item, equivalent) ?: break
                 val hardness = state.getDestroySpeed(player.level(), pos)
                 if (hardness < 0) continue
-                val ticks = ceil(30.0 * hardness / tool.getDestroySpeed(state).coerceAtLeast(0.1f)).toInt()
+                val ticks = ceil(30.0 * hardness / EquivalentTools.speed(tool, state, equivalent).coerceAtLeast(0.1f)).toInt()
                 put(item, Site(pos, state, tool.item, ticks.coerceAtLeast(4)))
                 break
             }
@@ -87,7 +89,7 @@ internal class CursorSurvey {
         val pos = site.pos
         if (!accessible(player, pos) || level.getBlockState(pos) !== site.state) return false
         val state = site.state
-        val tool = tool(player.inventory.nonEquipmentItems, state, item) ?: return false
+        val tool = tool(player.inventory.nonEquipmentItems, state, item, EquivalentTools.enabled(player)) ?: return false
         if (tool.item !== site.tool || !tool.canDestroyBlock(state, level, pos, player)) return false
         if (!PlayerBlockBreakEvents.BEFORE.invoker().beforeBlockBreak(level, player, pos, state, null)) {
             PlayerBlockBreakEvents.CANCELED.invoker().onBlockBreakCanceled(level, player, pos, state, null)
@@ -125,13 +127,14 @@ internal class CursorSurvey {
                 level.players().none { it.blockPosition().below() == pos } && player.mayInteract(level, pos)
         }
 
-        internal fun tool(stacks: List<ItemStack>, state: BlockState, item: Item): ItemStack? {
+        internal fun tool(stacks: List<ItemStack>, state: BlockState, item: Item, equivalent: Boolean = false): ItemStack? {
             var best: ItemStack? = if (state.requiresCorrectToolForDrops()) null else ItemStack.EMPTY
             for (stack in stacks) {
                 if (stack.isEmpty || !stack.isDamageableItem) continue
-                if (state.requiresCorrectToolForDrops() && !stack.isCorrectToolForDrops(state)) continue
+                if (state.requiresCorrectToolForDrops() && !EquivalentTools.correct(stack, state, equivalent)) continue
                 if (state.block.asItem() !== item && stack.enchantments.keySet().any { it.`is`(Enchantments.SILK_TOUCH) }) continue
-                if (best == null || stack.getDestroySpeed(state) > best.getDestroySpeed(state)) best = stack
+                if (best == null || EquivalentTools.speed(stack, state, equivalent) >
+                    EquivalentTools.speed(best, state, equivalent)) best = stack
             }
             return best
         }
