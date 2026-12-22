@@ -636,6 +636,8 @@
   "random-perks-bingo.list.ready_only": "[x] Ready only",
   "random-perks-bingo.list.none_ready": "No perks ready to use",
   "random-perks-bingo.catalog.clear": "Clear search",
+  "random-perks-bingo.perk.seeker_ore_cache.name": "Ore Cache",
+  "random-perks-bingo.perk.seeker_ore_cache.desc": "Be the first to open a loot chest to gain 8 random ore blocks.",
   "random-perks-bingo.perk.seeker_navigator.name": "Navigator",
   "random-perks-bingo.perk.seeker_navigator.desc": "Ground arrows guide you to the nearest structure within 1,024 blocks in this dimension.",
   "random-perks-bingo.navigation.target": "%s · %s blocks%s",

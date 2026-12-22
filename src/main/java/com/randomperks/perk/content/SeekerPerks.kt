@@ -760,6 +760,14 @@ object SeekerPerks {
         override fun onRemove(ctx: PerkContext) = com.randomperks.game.NavigatorService.forget(ctx.player.uuid)
     }
 
+    /** 紫 · 秘藏：原版宝箱首次生成战利品时，给开箱者额外发放矿石。 */
+    object OreCache : PerkDefinition {
+        override val id = "seeker_ore_cache"
+        override val rarity = PerkRarity.PURPLE
+        override val archetype = PerkArchetype.SEEKER
+        override fun icon() = ItemStack(Items.CHEST)
+    }
+
     fun registerAll() {
         PerkRegistry.register(Scout)
         PerkRegistry.register(SupplyLine)
@@ -772,6 +780,7 @@ object SeekerPerks {
         PerkRegistry.register(OldPriest)
         PerkRegistry.register(VillageCompass)
         PerkRegistry.register(Navigator)
+        PerkRegistry.register(OreCache)
         PerkRegistry.register(Puny)
         PerkRegistry.register(RandomGround)
         PerkRegistry.register(LayFlat)
