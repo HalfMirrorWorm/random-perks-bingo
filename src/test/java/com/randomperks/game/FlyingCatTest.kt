@@ -29,6 +29,17 @@ class FlyingCatTest {
         assertFalse(FlyingCatService.teammates(user, "red", other, null))
     }
 
+    @Test fun `acquisition grants a fresh stack of sixteen flight two rockets`() {
+        val perk = SummonPerks.FlyingCat
+        val reward = perk.startingRockets()
+        assertTrue(reward.`is`(Items.FIREWORK_ROCKET))
+        assertEquals(16, reward.count)
+        assertEquals(Fireworks(2, emptyList()), reward.get(DataComponents.FIREWORKS))
+        reward.shrink(1)
+        assertEquals(16, perk.startingRockets().count)
+        assertEquals(1, perk.icon().count)
+    }
+
     @Test fun `uses a rideable vanilla rocket with its own duration and stars`() {
         val perk = SummonPerks.FlyingCat
         assertEquals(PerkArchetype.SUMMON, perk.archetype)

@@ -30,6 +30,8 @@ import net.minecraft.world.entity.EntityTypes
 import net.minecraft.world.entity.EntitySpawnReason
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
+import net.minecraft.world.item.component.Fireworks
+import net.minecraft.core.component.DataComponents
 import net.minecraft.world.item.enchantment.Enchantments
 import net.minecraft.server.level.ServerPlayer
 import net.minecraft.server.level.ServerLevel
@@ -484,6 +486,12 @@ object SummonPerks {
         override val rarity = PerkRarity.PURPLE
         override val archetype = PerkArchetype.SUMMON
         override fun icon() = ItemStack(Items.FIREWORK_ROCKET)
+
+        internal fun startingRockets() = ItemStack(Items.FIREWORK_ROCKET, 16).apply {
+            set(DataComponents.FIREWORKS, Fireworks(2, emptyList()))
+        }
+
+        override fun onAcquire(ctx: PerkContext) = PerkEffects.giveStack(ctx.player, startingRockets())
     }
 
     fun registerAll() {
