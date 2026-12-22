@@ -30,6 +30,7 @@ object RandomPerksClient : ClientModInitializer {
         AbilityHandler.register()
         com.randomperks.client.render.XrayRenderer.register()
         com.randomperks.client.render.NavigatorRenderer.register()
+        com.randomperks.client.render.CursorRenderer.register()
         com.randomperks.client.render.CarryRenderer.register()
 
         // UI 渲染自测 (开发用): 环境变量 randomperks_UITEST=true 时

@@ -74,6 +74,7 @@ object PerkWorldEventService {
         // 破坏方块
         PlayerBlockBreakEvents.AFTER.register { _, player, pos, state, _ ->
             if (player !is ServerPlayer) return@register
+            if (com.randomperks.game.cursor.CursorSurvey.breakingFor === player) return@register
             dispatch(player) { ctx, perk -> perk.onBlockBreak(ctx, pos, state) }
         }
 

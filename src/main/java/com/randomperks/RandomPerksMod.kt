@@ -71,6 +71,7 @@ object RandomPerksMod : ModInitializer {
         PerkTickService.register()
         com.randomperks.game.CrawlService.register()
         com.randomperks.game.NavigatorService.register()
+        com.randomperks.game.cursor.CursorService.register()
 
         // "变群友"的持久变形状态 (自维护 + 广播给客户端)
         PigMorphService.register()

@@ -2,6 +2,7 @@ package com.randomperks.perk.content
 
 import com.randomperks.effect.PerkEffects
 import com.randomperks.game.FlyingCatService
+import com.randomperks.game.cursor.CursorService
 import com.randomperks.game.LoyalGuardService
 import com.randomperks.game.PerkApplicationHistory
 import com.randomperks.game.PerkBoostQuery
@@ -494,7 +495,17 @@ object SummonPerks {
         override fun onAcquire(ctx: PerkContext) = PerkEffects.giveStack(ctx.player, startingRockets())
     }
 
+    /** 红 · 唤法：五个鼠标自动分工，持有者无法攻击其他玩家。 */
+    object Cursor : PerkDefinition {
+        override val id = CursorService.ID
+        override val rarity = PerkRarity.RED
+        override val archetype = PerkArchetype.SUMMON
+        override fun icon() = ItemStack(Items.SPECTRAL_ARROW)
+        override fun onRemove(ctx: PerkContext) = CursorService.forget(ctx.player)
+    }
+
     fun registerAll() {
+        PerkRegistry.register(Cursor)
         PerkRegistry.register(FlyingCat)
         PerkRegistry.register(DragonTamer)
         PerkRegistry.register(Insomnia)
