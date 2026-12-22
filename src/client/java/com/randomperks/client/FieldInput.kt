@@ -1,0 +1,164 @@
+package com.randomperks.client
+
+import com.mojang.blaze3d.vertex.PoseStack
+import com.randomperks.game.ClientPerkFlags
+import com.randomperks.game.CombatSkills
+import com.randomperks.game.LineBuilding
+import com.randomperks.game.MagnetService
+import com.randomperks.network.BuildLine
+import com.randomperks.network.MagnetAction
+import com.randomperks.perk.content.ArtisanPerks
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking
+import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents
+import net.minecraft.client.Minecraft
+import net.minecraft.core.BlockPos
+import net.minecraft.core.Direction
+import net.minecraft.network.chat.Component
+import net.minecraft.world.InteractionHand
+import net.minecraft.world.item.Item
+import net.minecraft.world.level.block.Blocks
+import net.minecraft.world.phys.AABB
+import net.minecraft.world.phys.BlockHitResult
+import net.minecraft.world.phys.HitResult
+import net.minecraft.world.phys.Vec3
+import net.minecraft.client.renderer.rendertype.RenderTypes
+import kotlin.math.abs
+
+object FieldInput {
+    private data class Drag(val hit: BlockHitResult, val start: BlockPos, val item: Item, val eye: Vec3, val slot: Int)
+    private var drag: Drag? = null
+    private var preview = emptyList<BlockPos>()
+    private var grabbing = false
+    private var thrown = false
+    private var hint = false
+
+    fun clear() {
+        grabbing = false
+        thrown = false
+        hint = false
+        drag = null
+        preview = emptyList()
+    }
+
+    private fun send(action: Int) {
+        if (ClientPlayNetworking.canSend(MagnetAction.ID)) ClientPlayNetworking.send(MagnetAction(action))
+    }
+
+    @JvmStatic fun capturing() = grabbing && Minecraft.getInstance().gui.screen() == null
+    @JvmStatic fun attack(): Boolean {
+        if (!capturing()) return false
+        if (!thrown) send(MagnetAction.THROW)
+        thrown = true
+        return true
+    }
+    @JvmStatic fun scroll(amount: Double): Boolean {
+        if (!capturing() || thrown || amount == 0.0) return false
+        send(if (amount > 0) MagnetAction.FARTHER else MagnetAction.CLOSER)
+        return true
+    }
+
+    @JvmStatic fun begin(client: Minecraft): Boolean {
+        if (drag != null || grabbing) return true
+        val p = client.player ?: return false
+        val level = client.level ?: return false
+        if (!ClientPerkFlags.has(ArtisanPerks.LineBuilder.id) || p.isSpectator || !p.mayBuild() ||
+            p.isShiftKeyDown || p.isUsingItem || CombatSkills.stunned(p) ||
+            !ClientPlayNetworking.canSend(BuildLine.ID)) return false
+        val block = LineBuilding.block(p.mainHandItem) ?: return false
+        if (block === Blocks.CRAFTING_TABLE && ClientPerkFlags.has(ArtisanPerks.PortableCrafting.id)) return false
+        val hit = client.hitResult as? BlockHitResult ?: return false
+        if (hit.type != HitResult.Type.BLOCK) return false
+        val base = level.getBlockState(hit.blockPos)
+        if (base.hasBlockEntity() || !base.isSolidRender || base.getMenuProvider(level, hit.blockPos) != null) return false
+        val pos = hit.blockPos.relative(hit.direction)
+        if (!level.getBlockState(pos).isAir) return false
+        drag = Drag(hit, pos, p.mainHandItem.item, p.lookAngle, p.inventory.selectedSlot)
+        preview = listOf(pos)
+        return true
+    }
+
+    private fun tick(client: Minecraft) {
+        val p = client.player
+        val level = client.level
+        if (p == null || level == null || client.gui.screen() != null || !p.isAlive || CombatSkills.stunned(p)) {
+            if (grabbing && p != null) send(MagnetAction.DROP)
+            clear()
+            return
+        }
+        val rod = ClientPerkFlags.has(ArtisanPerks.Magnet.id) && MagnetService.marked(p.mainHandItem)
+        if (rod && !hint) p.sendOverlayMessage(Component.translatable("random-perks-bingo.field.hint",
+            Keybinds.grab.translatedKeyMessage))
+        hint = rod
+        while (Keybinds.grab.consumeClick()) { /* 按住期间只发送一次抓取请求 */ }
+        val pressed = rod && Keybinds.grab.isDown
+        if (pressed != grabbing) {
+            send(if (pressed) MagnetAction.GRAB else MagnetAction.DROP)
+            grabbing = pressed
+            thrown = false
+        }
+        val d = drag ?: return
+        if (p.mainHandItem.item !== d.item || p.inventory.selectedSlot != d.slot ||
+            !p.isWithinBlockInteractionRange(d.start, 1.0) || !ClientPerkFlags.has(ArtisanPerks.LineBuilder.id)) {
+            drag = null
+            preview = emptyList()
+            return
+        }
+        val direction = p.lookAngle
+        val hit = p.pick(LineBuilding.MAX.toDouble(), 1f, false) as BlockHitResult
+        val end = when {
+            d.eye.dot(direction) > 0.999 -> d.start
+            hit.type == HitResult.Type.BLOCK -> hit.blockPos.relative(hit.direction)
+            else -> {
+                // 准星离开墙面后仍可向空中延伸。先投影到起点所在平面，平行时沿视线延伸。
+                val plane = (d.start.y + 0.5 - p.eyeY) / direction.y
+                val span = if (abs(direction.y) < 0.01 || plane !in 1.0..32.0) 32.0 else plane
+                BlockPos.containing(p.eyePosition.add(direction.scale(span)))
+            }
+        }
+        val line = LineBuilding.line(d.start, end, if (p.isCreative) LineBuilding.MAX else p.mainHandItem.count)
+        val axis = Direction.entries[line.axis]
+        preview = buildList {
+            for (i in 0 until line.count) {
+                val pos = d.start.relative(axis, i)
+                if (!level.isInsideBuildHeight(pos) || !level.hasChunk(pos.x shr 4, pos.z shr 4) ||
+                    !level.worldBorder.isWithinBounds(pos) || !level.getBlockState(pos).isAir ||
+                    p.boundingBox.intersects(AABB(pos))) break
+                add(pos)
+            }
+        }
+        if (!client.options.keyUse.isDown) {
+            val count = preview.size
+            drag = null
+            preview = emptyList()
+            val mode = client.gameMode ?: return
+            if (count == 0) return
+            val result = mode.useItemOn(p, InteractionHand.MAIN_HAND, d.hit)
+            if (!result.consumesAction()) return
+            p.swing(InteractionHand.MAIN_HAND, net.minecraft.world.item.component.SwingAnimation.DEFAULT, true)
+            if (count > 1 && ClientPlayNetworking.canSend(BuildLine.ID)) ClientPlayNetworking.send(line.copy(count = count))
+        }
+    }
+
+    fun register() {
+        ClientTickEvents.END_CLIENT_TICK.register { tick(it) }
+        LevelRenderEvents.COLLECT_SUBMITS.register { context ->
+            val cells = preview
+            if (cells.isEmpty()) return@register
+            val camera = context.levelState().cameraRenderState.pos
+            context.submitNodeCollector().submitCustomGeometry(PoseStack(), RenderTypes.debugQuads()) { _, v ->
+                for (cell in cells) {
+                    val base = Vec3.atCenterOf(cell).subtract(camera)
+                    val half = 0.475
+                    fun corner(mask: Int) {
+                        fun d(bit: Int) = if (mask and bit == 0) -half else half
+                        v.addVertex((base.x + d(1)).toFloat(), (base.y + d(2)).toFloat(), (base.z + d(4)).toFloat())
+                            .setColor(90, 240, 205, 70)
+                    }
+                    for (mask in faces) corner(mask)
+                }
+            }
+        }
+    }
+    private val faces = intArrayOf(0,2,3,1, 4,5,7,6, 0,1,5,4, 2,6,7,3, 0,4,6,2, 1,3,7,5)
+}

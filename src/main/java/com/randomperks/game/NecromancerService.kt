@@ -66,7 +66,7 @@ object NecromancerService {
         val level = player.level()
         val time = level.getServer().tickCount.toLong()
         val enemies = level.getEntitiesOfClass(Mob::class.java, player.boundingBox.inflate(16.0)) {
-            it is Enemy && !isFollower(it) && it.isAlive && !it.isInvulnerable && it.isAttackable &&
+            it is Enemy && !isFollower(it) && !BeastService.controlled(it) && it.isAlive && !it.isInvulnerable && it.isAttackable &&
                 !it.isAlliedTo(player) && it.distanceToSqr(player) <= 256.0 &&
                 (it !is NeutralMob || it.target === player) && (it !is OwnableEntity || it.ownerReference == null)
         }.sortedWith(compareBy<Mob> { it.target !== player }.thenBy { it.distanceToSqr(player) })

@@ -58,6 +58,8 @@ object PerkNetworking {
         PayloadTypeRegistry.serverboundPlay().register(CrawlToggleC2S.ID, CrawlToggleC2S.CODEC)
         PayloadTypeRegistry.clientboundPlay().register(CrawlStateS2C.ID, CrawlStateS2C.CODEC)
         PayloadTypeRegistry.serverboundPlay().register(DashC2S.ID, DashC2S.CODEC)
+        PayloadTypeRegistry.serverboundPlay().register(MagnetAction.ID, MagnetAction.CODEC)
+        PayloadTypeRegistry.serverboundPlay().register(BuildLine.ID, BuildLine.CODEC)
         PayloadTypeRegistry.clientboundPlay().register(StealOpenS2C.ID, StealOpenS2C.CODEC)
         PayloadTypeRegistry.clientboundPlay().register(ItemSelectOpenS2C.ID, ItemSelectOpenS2C.CODEC)
         PayloadTypeRegistry.clientboundPlay().register(StealTargetsS2C.ID, StealTargetsS2C.CODEC)
@@ -174,6 +176,14 @@ object PerkNetworking {
             context.server().execute { CrawlService.toggle(player) }
         }
 
+        ServerPlayNetworking.registerGlobalReceiver(MagnetAction.ID) { packet, context ->
+            val player = context.player()
+            context.server().execute { com.randomperks.game.MagnetService.handle(player, packet.action) }
+        }
+        ServerPlayNetworking.registerGlobalReceiver(BuildLine.ID) { packet, context ->
+            val player = context.player()
+            context.server().execute { com.randomperks.game.LineBuilding.place(player, packet) }
+        }
         ServerPlayNetworking.registerGlobalReceiver(DashC2S.ID) { _, context ->
             val player = context.player()
             context.server().execute {

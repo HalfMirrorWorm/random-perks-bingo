@@ -12,6 +12,9 @@ public abstract class CarriedMobMixin {
     // 只在抱起期间暂停自主移动，不改写生物 NBT 中原有的 NoAI 标志。
     @Inject(method = "isEffectiveAi()Z", at = @At("HEAD"), cancellable = true)
     private void randomperks$held(CallbackInfoReturnable<Boolean> cir) {
-        if (CarryService.isCarried((Mob) (Object) this)) cir.setReturnValue(false);
+        Mob self = (Mob) (Object) this;
+        if (CarryService.isCarried(self) || com.randomperks.game.CombatSkills.stunned(self)
+                || com.randomperks.game.BeastService.controlled(self) || com.randomperks.game.MagnetService.held(self))
+            cir.setReturnValue(false);
     }
 }

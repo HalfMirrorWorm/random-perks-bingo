@@ -178,7 +178,8 @@ internal class CursorCrew(val level: ServerLevel, val cardId: UUID, private val 
     }
 
     private fun hostile(player: ServerPlayer, mob: Mob): Boolean =
-        mob is Enemy && !com.randomperks.game.NecromancerService.isFollower(mob) && mob.level() === level && mob.isAlive && !mob.isRemoved && !mob.isInvulnerable &&
+        mob is Enemy && !com.randomperks.game.NecromancerService.isFollower(mob) &&
+            !com.randomperks.game.BeastService.controlled(mob) && mob.level() === level && mob.isAlive && !mob.isRemoved && !mob.isInvulnerable &&
             mob.isAttackable && !mob.isAlliedTo(player) && mob.distanceToSqr(player) <= CursorSurvey.RANGE_SQR &&
             (mob !is NeutralMob || mob.target === player) && (mob !is OwnableEntity || mob.ownerReference == null)
 

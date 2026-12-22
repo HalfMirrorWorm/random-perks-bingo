@@ -182,6 +182,9 @@ internal object PerkStatus {
             "artisan_shared_fortune" -> text("sharing", SharedFortuneService.recipientCount(player))
             "artisan_revive_armor" -> text(if (memory[ReviveArmorService.USED_KEY] == "1") "spent" else "ready")
             "artisan_nya_axe" -> text(if (NyaAxeService.hasUsed(player)) "spent" else "granted")
+            "harvest_bone_growth", "hunter_ricochet", "hunter_parry", "seeker_private_loot",
+            "summon_beast_tamer", "summon_hypnotist", "artisan_magnet", "artisan_line_builder" -> text("wait")
+            "seeker_surface_route", "seeker_relic_sight" -> text("active")
             "summon_necromancer" -> Component.translatable("random-perks-bingo.extra.followers", NecromancerService.count(player.uuid))
             "hunter_flying_axe" -> if (FlyingAxeService.busy(player))
                 Component.translatable("random-perks-bingo.extra.flight") else text("ready")

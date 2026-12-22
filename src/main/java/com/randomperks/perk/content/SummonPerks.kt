@@ -515,7 +515,27 @@ object SummonPerks {
         override fun onRemove(ctx: PerkContext) = com.randomperks.game.NecromancerService.clear(ctx.player.uuid)
     }
 
+    /** 驯兽师 */
+    object BeastTamer : PerkDefinition {
+        override val id = "summon_beast_tamer"
+        override val rarity = PerkRarity.GOLD
+        override val archetype = PerkArchetype.SUMMON
+        override fun icon() = ItemStack(Items.LEAD)
+        override fun onRemove(ctx: PerkContext) = com.randomperks.game.BeastService.clear(ctx.player.uuid, true)
+    }
+
+    /** 催眠大师 */
+    object Hypnotist : PerkDefinition {
+        override val id = "summon_hypnotist"
+        override val rarity = PerkRarity.PURPLE
+        override val archetype = PerkArchetype.SUMMON
+        override fun icon() = ItemStack(Items.CLOCK)
+        override fun onRemove(ctx: PerkContext) = com.randomperks.game.BeastService.clear(ctx.player.uuid, false)
+    }
+
     fun registerAll() {
+        PerkRegistry.register(BeastTamer)
+        PerkRegistry.register(Hypnotist)
         PerkRegistry.register(Necromancer)
         PerkRegistry.register(Cursor)
         PerkRegistry.register(FlyingCat)

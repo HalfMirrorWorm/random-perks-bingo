@@ -870,7 +870,16 @@ object HarvestPerks {
         override fun icon() = ItemStack(Items.BREAD)
     }
 
+    /** 骨粉万能论 */
+    object BoneGrowth : PerkDefinition {
+        override val id = "harvest_bone_growth"
+        override val rarity = PerkRarity.GREEN
+        override val archetype = PerkArchetype.HARVEST
+        override fun icon() = ItemStack(Items.BONE_MEAL)
+    }
+
     fun registerAll() {
+        PerkRegistry.register(BoneGrowth)
         PerkRegistry.register(FieldMender)
         PerkRegistry.register(Gardener)
         PerkRegistry.register(Lumberjack)

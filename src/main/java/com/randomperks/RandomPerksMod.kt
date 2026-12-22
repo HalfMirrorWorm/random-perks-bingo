@@ -77,6 +77,10 @@ object RandomPerksMod : ModInitializer {
         // "变群友"的持久变形状态 (自维护 + 广播给客户端)
         PigMorphService.register()
         // 潜行右键抱起先于普通骑乘、手持物交互。
+        com.randomperks.game.CombatSkills.register()
+        com.randomperks.game.BeastService.register()
+        com.randomperks.game.MagnetService.register()
+        com.randomperks.game.RelicService.register()
         com.randomperks.game.CarryService.register()
         com.randomperks.game.FlyingCatService.register()
 

@@ -32,7 +32,7 @@ object PerkAbilityService {
      * 服务端验证: 持有词条 / 在空中 / 未滑翔 / 未骑乘 / 本段离地未用过。
      */
     fun handleDoubleJump(player: ServerPlayer) {
-        if (!PerkSession.isEnabled()) return
+        if (!PerkSession.isEnabled() || CombatSkills.stunned(player)) return
         if (player.onGround()) {
             clearDoubleJumpUsed(player)
             return
@@ -79,7 +79,7 @@ object PerkAbilityService {
      * 服务端验证: 持有词条 / 在空中 / 未骑乘 / 冷却已结束 (与描述一致, 没有额外限制)。
      */
     fun handleDash(player: ServerPlayer) {
-        if (!PerkSession.isEnabled()) return
+        if (!PerkSession.isEnabled() || CombatSkills.stunned(player)) return
         val state = PerkStateManager.get(player.uuid) ?: return
         if (!state.hasPerk(DashRules.PERK_ID)) return
 

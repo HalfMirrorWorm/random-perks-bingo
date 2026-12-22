@@ -71,7 +71,7 @@ object AbilityHandler {
             CrawlInput.tick(client)
             val player = client.player
             if (player?.vehicle == null) rememberVertical(-1, 0.0)
-            if (player == null || client.gui.screen() != null) {
+            if (player == null || client.gui.screen() != null || com.randomperks.game.CombatSkills.stunned(player)) {
                 if (player == null) dashReadyAt = 0L
                 jumpHeldLastTick = false
                 sneakHeldLastTick = false

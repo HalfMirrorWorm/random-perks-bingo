@@ -27,7 +27,7 @@ object NavigatorRenderer {
     private var age = 0
 
     fun register() {
-        ClientTickEvents.END_CLIENT_TICK.register { tick(it) }
+        ClientTickEvents.END_CLIENT_TICK.register { tick(it); SurfaceRoute.tick(it) }
         LevelRenderEvents.COLLECT_SUBMITS.register { render(it) }
     }
 
@@ -77,7 +77,7 @@ object NavigatorRenderer {
         else -> false
     }
 
-    private fun findFloor(level: ClientLevel, x: Int, z: Int, feet: Int): Double? {
+    internal fun findFloor(level: ClientLevel, x: Int, z: Int, feet: Int): Double? {
         if (!level.hasChunk(x shr 4, z shr 4)) return null
         val pos = BlockPos.MutableBlockPos()
         for (y in feet + 1 downTo feet - 3) {
@@ -104,8 +104,11 @@ object NavigatorRenderer {
     }
 
     private fun render(context: LevelRenderContext) {
-        val points = path
-        val target = destination?.target ?: return
+        val route = SurfaceRoute.path
+        val surface = route.isNotEmpty()
+        val points = if (surface) route else path
+        val target = if (surface) route.last().let { BlockPos(it.x, floor(it.y).toInt(), it.z) }
+            else destination?.target ?: return
         if (points.isEmpty()) return
         val camera = context.levelState().cameraRenderState.pos
         val phase = (System.nanoTime() % 2_000_000_000L) / 2_000_000_000.0
@@ -147,7 +150,7 @@ object NavigatorRenderer {
                 }
                 chevron(0.43f, 0.125f, 0f, 6, 38, 48, 170)
                 chevron(0.39f, 0.09f, 0.004f, if (warm) 255 else 12, if (warm) 190 else 225,
-                    if (warm) 40 else 245, 215)
+                    if (warm) 40 else if (surface) 100 else 245, 215)
                 chevron(0.35f, 0.05f, 0.008f, 235, 255, 255, (45 + 205 * pulse).toInt())
             }
         }

@@ -8,6 +8,8 @@ import net.minecraft.core.BlockPos
 import net.minecraft.core.registries.BuiltInRegistries
 import net.minecraft.server.level.ServerPlayer
 import net.minecraft.tags.BlockTags
+import net.minecraft.resources.ResourceKey
+import net.minecraft.world.level.storage.loot.LootTable
 import net.minecraft.world.CompoundContainer
 import net.minecraft.world.Container
 import net.minecraft.world.inventory.ChestMenu
@@ -21,10 +23,14 @@ object OreCacheService {
     private const val COUNT = 8
 
     /** 双箱任选一个尚有战利品表的半箱作凭据。原版保存开箱进度，不另存坐标。 */
-    fun pending(player: ServerPlayer, state: BlockState, pos: BlockPos): ChestBlockEntity? {
+    data class Pending(val chest: ChestBlockEntity, val source: ResourceKey<LootTable>)
+
+    fun pending(player: ServerPlayer, state: BlockState, pos: BlockPos): Pending? {
+        val perks = PerkStateManager.get(player.uuid) ?: return null
         if (!PerkSession.isEnabled() || !PerkTargets.isActive(player) || !CarryChests.isChest(state) ||
-            PerkStateManager.get(player.uuid)?.hasPerk(SeekerPerks.OreCache.id) != true) return null
-        return unopened(pos, state) { player.level().getBlockEntity(it) as? ChestBlockEntity }
+            !perks.hasPerk(SeekerPerks.OreCache.id) && !perks.hasPerk(SeekerPerks.PrivateLoot.id)) return null
+        val chest = unopened(pos, state) { player.level().getBlockEntity(it) as? ChestBlockEntity } ?: return null
+        return Pending(chest, chest.lootTable ?: return null)
     }
 
     internal fun unopened(pos: BlockPos, state: BlockState, lookup: (BlockPos) -> ChestBlockEntity?) =
@@ -45,9 +51,12 @@ object OreCacheService {
         return stacks
     }
 
-    fun reward(player: ServerPlayer, chest: ChestBlockEntity, menuId: Int) {
+    fun reward(player: ServerPlayer, pending: Pending, menuId: Int) {
         val menu = player.containerMenu as? ChestMenu ?: return
-        if (menu.containerId != menuId || !opened(chest, menu.container)) return
+        if (menu.containerId != menuId || !opened(pending.chest, menu.container)) return
+        val perks = PerkStateManager.get(player.uuid) ?: return
+        if (perks.hasPerk(SeekerPerks.PrivateLoot.id)) RelicService.reward(player, pending.source, pending.chest.blockPos)
+        if (!perks.hasPerk(SeekerPerks.OreCache.id)) return
         val ores = BuiltInRegistries.BLOCK.getTagOrEmpty(BlockTags.ORES)
             .map { it.value().asItem() }
             .filter { it !== Items.AIR && it.isEnabled(player.level().enabledFeatures()) }

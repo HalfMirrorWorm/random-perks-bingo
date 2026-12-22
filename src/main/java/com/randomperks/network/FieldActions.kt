@@ -1,0 +1,35 @@
+package com.randomperks.network
+
+import net.minecraft.core.BlockPos
+import net.minecraft.network.RegistryFriendlyByteBuf
+import net.minecraft.network.codec.StreamCodec
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload
+import net.minecraft.resources.Identifier
+
+/** 只上传按键动作。抓取目标及距离由服务端判定。 */
+data class MagnetAction(val action: Int) : CustomPacketPayload {
+    companion object {
+        const val GRAB = 0
+        const val DROP = 1
+        const val THROW = 2
+        const val CLOSER = 3
+        const val FARTHER = 4
+        val ID = CustomPacketPayload.Type<MagnetAction>(Identifier.fromNamespaceAndPath("random-perks-bingo", "magnet"))
+        val CODEC = StreamCodec.of<RegistryFriendlyByteBuf, MagnetAction>(
+            { buf, msg -> buf.writeVarInt(msg.action) }, { MagnetAction(it.readVarInt()) })
+    }
+    override fun type() = ID
+}
+
+/** 首格走原版放置，余下格子只能由最近一次实际放置的锚点向一个轴向延伸。 */
+data class BuildLine(val origin: BlockPos, val axis: Int, val count: Int) : CustomPacketPayload {
+    companion object {
+        val ID = CustomPacketPayload.Type<BuildLine>(Identifier.fromNamespaceAndPath("random-perks-bingo", "build_line"))
+        val CODEC = StreamCodec.of<RegistryFriendlyByteBuf, BuildLine>({ buf, msg ->
+            buf.writeBlockPos(msg.origin)
+            buf.writeVarInt(msg.axis)
+            buf.writeVarInt(msg.count)
+        }, { BuildLine(it.readBlockPos(), it.readVarInt(), it.readVarInt()) })
+    }
+    override fun type() = ID
+}

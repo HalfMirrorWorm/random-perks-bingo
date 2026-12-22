@@ -640,7 +640,28 @@ object ArtisanPerks {
         override fun icon() = ItemStack(Items.GRINDSTONE)
     }
 
+    /** 磁力棒 */
+    object Magnet : PerkDefinition {
+        override val id = "artisan_magnet"
+        override val rarity = PerkRarity.GOLD
+        override val archetype = PerkArchetype.ARTISAN
+        override fun icon() = ItemStack(Items.DEBUG_STICK)
+        override fun onAcquire(ctx: PerkContext) =
+            PerkEffects.giveStack(ctx.player, com.randomperks.game.MagnetService.rod())
+        override fun onRemove(ctx: PerkContext) = com.randomperks.game.MagnetService.release(ctx.player, false)
+    }
+
+    /** 快速建造 */
+    object LineBuilder : PerkDefinition {
+        override val id = "artisan_line_builder"
+        override val rarity = PerkRarity.PURPLE
+        override val archetype = PerkArchetype.ARTISAN
+        override fun icon() = ItemStack(Items.BRICKS)
+    }
+
     fun registerAll() {
+        PerkRegistry.register(Magnet)
+        PerkRegistry.register(LineBuilder)
         PerkRegistry.register(Extraction)
         PerkRegistry.register(DismantlingTable)
         PerkRegistry.register(Carry)

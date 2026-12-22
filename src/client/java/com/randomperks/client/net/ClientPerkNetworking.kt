@@ -488,6 +488,8 @@ object ClientPerkNetworking {
         GlowMarkState.clear()
         com.randomperks.client.AbilityHandler.reset()
         com.randomperks.client.render.XrayRenderer.clear()
+        com.randomperks.client.render.SurfaceRoute.clear()
+        com.randomperks.client.FieldInput.clear()
         NavigatorRenderer.clear()
         pendingChoices = 0
         currentOptions = null

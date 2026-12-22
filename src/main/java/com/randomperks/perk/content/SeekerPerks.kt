@@ -768,7 +768,34 @@ object SeekerPerks {
         override fun icon() = ItemStack(Items.CHEST)
     }
 
+    /** 考古透视 */
+    object RelicSight : PerkDefinition {
+        override val id = "seeker_relic_sight"
+        override val rarity = PerkRarity.BLUE
+        override val archetype = PerkArchetype.SEEKER
+        override fun icon() = ItemStack(Items.BRUSH)
+    }
+
+    /** 地表导航 */
+    object SurfaceRoute : PerkDefinition {
+        override val id = "seeker_surface_route"
+        override val rarity = PerkRarity.GREEN
+        override val archetype = PerkArchetype.SEEKER
+        override fun icon() = ItemStack(Items.TORCH)
+    }
+
+    /** 私人收藏 */
+    object PrivateLoot : PerkDefinition {
+        override val id = "seeker_private_loot"
+        override val rarity = PerkRarity.PURPLE
+        override val archetype = PerkArchetype.SEEKER
+        override fun icon() = ItemStack(Items.TRAPPED_CHEST)
+    }
+
     fun registerAll() {
+        PerkRegistry.register(RelicSight)
+        PerkRegistry.register(SurfaceRoute)
+        PerkRegistry.register(PrivateLoot)
         PerkRegistry.register(Scout)
         PerkRegistry.register(SupplyLine)
         PerkRegistry.register(EnderSupply)

@@ -1,0 +1,97 @@
+package com.randomperks.game
+
+import com.randomperks.RandomPerksMod
+import com.randomperks.effect.PerkEffects
+import com.randomperks.perk.content.SeekerPerks
+import com.randomperks.recap.RecapService
+import com.randomperks.state.PerkStateManager
+import net.fabricmc.fabric.api.attachment.v1.AttachmentRegistry
+import net.fabricmc.fabric.api.attachment.v1.AttachmentSyncPredicate
+import net.fabricmc.fabric.api.attachment.v1.AttachmentType
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents
+import net.minecraft.core.BlockPos
+import net.minecraft.network.RegistryFriendlyByteBuf
+import net.minecraft.network.codec.StreamCodec
+import net.minecraft.resources.Identifier
+import net.minecraft.resources.ResourceKey
+import net.minecraft.server.level.ServerPlayer
+import net.minecraft.world.entity.player.Player
+import net.minecraft.world.level.block.entity.BrushableBlockEntity
+import net.minecraft.world.level.block.entity.ChestBlockEntity
+import net.minecraft.world.level.storage.loot.BuiltInLootTables
+import net.minecraft.world.level.storage.loot.LootParams
+import net.minecraft.world.level.storage.loot.LootTable
+import net.minecraft.world.level.storage.loot.parameters.LootContextParamSets
+import net.minecraft.world.level.storage.loot.parameters.LootContextParams
+import net.minecraft.world.phys.Vec3
+
+object RelicService {
+    private lateinit var positions: AttachmentType<List<BlockPos>>
+    private val codec = StreamCodec.of<RegistryFriendlyByteBuf, List<BlockPos>>({ buf, list ->
+        buf.writeVarInt(list.size)
+        list.forEach { buf.writeBlockPos(it) }
+    }, { buf -> List(buf.readVarInt().also { require(it in 0..2048) }) { buf.readBlockPos() } })
+
+    fun view(player: Player) = player.getAttached(positions).orEmpty()
+
+    fun register() {
+        positions = AttachmentRegistry.create(Identifier.fromNamespaceAndPath(RandomPerksMod.MOD_ID, "relics")) {
+            it.syncWith(codec, AttachmentSyncPredicate.targetOnly())
+        }
+        ServerTickEvents.END_SERVER_TICK.register { server ->
+            for (p in server.playerList.players) {
+                if (PerkStateManager.get(p.uuid)?.hasPerk(SeekerPerks.RelicSight.id) != true || !PerkTargets.isActive(p)) {
+                    if (p.getAttached(positions) != null) p.removeAttached(positions)
+                    continue
+                }
+                if ((server.tickCount + p.id) % 15 != 0) continue
+                val result = nearby(p)
+                if (view(p) != result) p.setAttached(positions, result)
+            }
+        }
+    }
+
+    /** 只给本人发送坐标，绝不读取容器内容或展开战利品。 */
+    private fun nearby(p: ServerPlayer): List<BlockPos> = buildList {
+        val center = p.blockPosition()
+        for (x in (center.x - 32 shr 4)..(center.x + 32 shr 4))
+            for (z in (center.z - 32 shr 4)..(center.z + 32 shr 4)) {
+                val chunk = p.level().chunkSource.getChunkNow(x, z) ?: continue
+                for ((pos, entity) in chunk.blockEntities) {
+                    if (pos.distToCenterSqr(p.position()) > 1024.0) continue
+                    if (entity is BrushableBlockEntity || entity is ChestBlockEntity &&
+                        entity.lootTable == BuiltInLootTables.BURIED_TREASURE) add(pos)
+                    if (size == 2048) return@buildList
+                }
+            }
+    }
+
+    private val candidates = listOf(
+        BuiltInLootTables.SIMPLE_DUNGEON, BuiltInLootTables.ABANDONED_MINESHAFT,
+        BuiltInLootTables.STRONGHOLD_LIBRARY, BuiltInLootTables.DESERT_PYRAMID,
+        BuiltInLootTables.JUNGLE_TEMPLE, BuiltInLootTables.WOODLAND_MANSION,
+        BuiltInLootTables.BURIED_TREASURE, BuiltInLootTables.SHIPWRECK_TREASURE,
+        BuiltInLootTables.ANCIENT_CITY, BuiltInLootTables.END_CITY_TREASURE,
+    )
+
+    internal fun otherStructures(source: ResourceKey<LootTable>): List<ResourceKey<LootTable>> {
+        fun family(key: ResourceKey<LootTable>) = key.identifier().path.substringAfterLast('/').substringBefore('_')
+        return candidates.filter { family(it) != family(source) }
+    }
+
+    fun reward(player: ServerPlayer, source: ResourceKey<LootTable>, pos: BlockPos) {
+        val level = player.level()
+        val params = LootParams.Builder(level).withParameter(LootContextParams.ORIGIN, Vec3.atCenterOf(pos))
+            .withParameter(LootContextParams.THIS_ENTITY, player).withLuck(player.luck).create(LootContextParamSets.CHEST)
+        val lookup = level.getServer().reloadableRegistries()
+        val pool = otherStructures(source).toMutableList()
+        while (pool.isNotEmpty()) {
+            val table = lookup.getLootTable(pool.removeAt(player.random.nextInt(pool.size)))
+            val rolls = table.getRandomItems(params, player.random.nextLong()).filterNot { it.isEmpty }
+            if (rolls.isEmpty()) continue
+            PerkEffects.giveStack(player, rolls[player.random.nextInt(rolls.size)].copyWithCount(1))
+            RecapService.recordTrigger(player, SeekerPerks.PrivateLoot.id)
+            return
+        }
+    }
+}

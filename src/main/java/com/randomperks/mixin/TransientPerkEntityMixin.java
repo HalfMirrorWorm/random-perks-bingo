@@ -13,7 +13,8 @@ public abstract class TransientPerkEntityMixin {
     @Inject(method = "shouldBeSaved", at = @At("HEAD"), cancellable = true)
     private void randomperks$transientModel(CallbackInfoReturnable<Boolean> cir) {
         Entity entity = (Entity) (Object) this;
-        if (entity.entityTags().contains(FlyingAxeService.TAG) || NecromancerService.isFollower(entity))
+        if (entity.entityTags().contains(FlyingAxeService.TAG) || NecromancerService.isFollower(entity)
+                || entity.entityTags().contains(com.randomperks.game.CombatSkills.TAG))
             cir.setReturnValue(false);
     }
 }

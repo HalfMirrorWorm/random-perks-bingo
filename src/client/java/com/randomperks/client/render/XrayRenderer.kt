@@ -9,6 +9,7 @@ import com.mojang.renderpearl.api.pipeline.RenderPipeline
 import com.randomperks.client.net.ClientPerkNetworking
 import com.randomperks.game.OreSurvey
 import com.randomperks.perk.content.DelverPerks
+import com.randomperks.perk.content.SeekerPerks
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderContext
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents
@@ -58,6 +59,7 @@ object XrayRenderer {
 
     /** 各矿石种类的轮廓颜色 (0xRRGGBB); 未列出的类别用白色 */
     private val ORE_COLORS = mapOf(
+        "relic" to 0xFFAD47, "buried" to 0xFF5D91,
         "coal" to 0x606060,
         "iron" to 0xD8AF93,
         "copper" to 0xE77C56,
@@ -114,6 +116,21 @@ object XrayRenderer {
         return null
     }
 
+    private var relics: Map<String, List<Segment>> = emptyMap()
+    private fun archaeology(client: Minecraft) {
+        val player = client.player
+        val level = client.level
+        if (player == null || level == null || !ClientPerkNetworking.hasPerk(SeekerPerks.RelicSight.id)) {
+            relics = emptyMap()
+            return
+        }
+        if (tickCounter % 5 != 0) return
+        relics = com.randomperks.game.RelicService.view(player).filter {
+            level.hasChunk(it.x shr 4, it.z shr 4) && it.distToCenterSqr(player.position()) <= 1024.0
+        }.groupBy { if (level.getBlockState(it).block is net.minecraft.world.level.block.ChestBlock) "buried" else "relic" }
+            .mapValues { computeSegments(it.value.toSet()) }
+    }
+
     private fun dowsing(client: Minecraft) {
         val player = client.player
         val level = client.level
@@ -143,6 +160,7 @@ object XrayRenderer {
 
     fun clear() {
         survey = null
+        relics = emptyMap()
         matches = emptyMap()
         outlineSegments = emptyMap()
         tickCounter = 0
@@ -155,6 +173,7 @@ object XrayRenderer {
 
     /** 每秒扫描一次: 按种类收集矿石 → 计算并缓存各组可见轮廓段 */
     private fun tick(client: Minecraft) {
+        archaeology(client)
         dowsing(client)
         tickCounter++
         if (tickCounter % RESCAN_INTERVAL_TICKS != 0) return
@@ -231,6 +250,7 @@ object XrayRenderer {
     private fun render(context: LevelRenderContext) {
         draw(context, outlineSegments, RADIUS)
         draw(context, matches, 32)
+        draw(context, relics, 32)
     }
 
     private fun draw(context: LevelRenderContext, segmentsByKind: Map<String, List<Segment>>, radius: Int) {

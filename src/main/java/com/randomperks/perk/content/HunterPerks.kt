@@ -928,7 +928,25 @@ object HunterPerks {
         override fun onRemove(ctx: PerkContext) = com.randomperks.game.FlyingAxeService.recall(ctx.player)
     }
 
+    /** 弹射 */
+    object Ricochet : PerkDefinition {
+        override val id = "hunter_ricochet"
+        override val rarity = PerkRarity.GREEN
+        override val archetype = PerkArchetype.HUNTER
+        override fun icon() = ItemStack(Items.SPECTRAL_ARROW)
+    }
+
+    /** 盾反 */
+    object Parry : PerkDefinition {
+        override val id = "hunter_parry"
+        override val rarity = PerkRarity.BLUE
+        override val archetype = PerkArchetype.HUNTER
+        override fun icon() = ItemStack(Items.SHIELD)
+    }
+
     fun registerAll() {
+        PerkRegistry.register(Ricochet)
+        PerkRegistry.register(Parry)
         PerkRegistry.register(FlyingAxe)
         PerkRegistry.register(Strength)
         PerkRegistry.register(Vitality)
