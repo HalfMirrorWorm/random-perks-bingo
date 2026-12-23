@@ -2,19 +2,21 @@
 
 这是一个为 [Yet Another Bingo](https://modrinth.com/mod/yet-another-minecraft-bingo) 加入局内随机词条的 Fabric 扩展。**队伍拿下一格，每位在线队员各自三选一。每新连成一条线，大家再各选一个特质。** 队友可以分工，一人靠「连锁挖矿」收集矿石，另一人用「二段跳」赶路。选到「转移」特质，还能把多余的选择机会送给队友。
 
-当前维护的 `main` 和 `26.3` 分支面向 **Minecraft 26.3**，Mod 版本为 **0.1.9**。本版共定义 **201 项**，包括 7 个流派的 188 个词条和 13 个灰色特质，支持简体中文和英文。
+当前维护的 `main` 和 `26.3` 分支面向 **Minecraft 26.3**，Mod 版本为 **0.2.0**。本版共定义 **201 项**，包括 7 个流派的 188 个词条和 13 个灰色特质，支持简体中文和英文。
 
 [下载与安装](#下载与安装) · [版本对照](#版本对照) · [开局与按键](#开局与按键) · [词条与特质](#词条与特质) · [管理员指令](#管理员指令) · [构建与测试](#构建与测试)
 
 ## 下载与安装
 
-**0.1.9 需要客户端和服务端同步更新。** 0.1.8 客户端无法加入新版服务器。升级前请先关闭游戏和服务器，移除旧版 JAR，保留已有存档和配置。
+相比 v0.1.9，v0.2.0 新增 50 个词条，包括「鼠标」「磁力棒」「传送枪」和「一心多用」。冰封效果已并入「打雪仗」。磁力棒复用原版「选取方块」键，默认是鼠标中键。
+
+**0.2.0 需要客户端和服务端同步更新。** 0.1.9 及更早的客户端无法加入新版服务器。升级前请先关闭游戏和服务器，移除旧版 JAR，保留已有存档和配置。
 
 **玩 Minecraft 26.3 请选 `26.3` 分支构建。** [Releases 中的 v0.1.5](https://github.com/HalfMirrorWorm/random-perks-bingo/releases/tag/v0.1.5) 对应 Minecraft 1.21.6～1.21.8。不同游戏版本的分支可能使用相同的 Mod 版本号，选包时先核对 Minecraft 版本。
 
-1. 登录 GitHub，打开 [Build & Release](https://github.com/HalfMirrorWorm/random-perks-bingo/actions/workflows/build.yml?query=branch%3A26.3)，进入最近一次成功的 `26.3` 构建，在页面底部 **Artifacts** 下载 `mod-jar` 并解压。也可以[从源码构建](#构建与测试)。
+1. 在 [v0.2.0 发布页](https://github.com/HalfMirrorWorm/random-perks-bingo/releases/tag/v0.2.0) 下载 `random-perks-bingo-0.2.0.jar`。如需最新分支构建，登录 GitHub，打开 [Build & Release](https://github.com/HalfMirrorWorm/random-perks-bingo/actions/workflows/build.yml?query=branch%3A26.3)，进入最近一次成功的 `26.3` 构建，在页面底部 **Artifacts** 下载 `mod-jar` 并解压。也可以[从源码构建](#构建与测试)。
 2. 准备 Java 25，为 Minecraft 26.3 的[客户端](https://fabricmc.net/use/installer/)和[服务端](https://fabricmc.net/use/server/)安装 Fabric Loader。按照下表准备与游戏版本匹配的依赖。
-3. 关闭游戏和服务器，将 Fabric API、Fabric Language Kotlin、Yet Another Bingo 和 `random-perks-bingo-0.1.9.jar` 一起放进各自的 `mods` 目录。每个模组只保留一个版本。
+3. 关闭游戏和服务器，将 Fabric API、Fabric Language Kotlin、Yet Another Bingo 和 `random-perks-bingo-0.2.0.jar` 一起放进各自的 `mods` 目录。每个模组只保留一个版本。
 4. 启动服务器，用装有**同一份扩展 JAR** 的客户端加入。服务端会在登录阶段检查扩展版本。客户端缺少扩展或版本号不符时，登录界面会显示原因。
 
 ### Minecraft 26.3 依赖
@@ -35,7 +37,7 @@
 
 | Minecraft | 源码分支 | 编译用 Yet Another Bingo | Java | 扩展版本 |
 | --- | --- | --- | --- | --- |
-| 26.3.x | [26.3](https://github.com/HalfMirrorWorm/random-perks-bingo/tree/26.3) / [main](https://github.com/HalfMirrorWorm/random-perks-bingo/tree/main) | `2.15.0+mc26.3` | 25 | 0.1.9 |
+| 26.3.x | [26.3](https://github.com/HalfMirrorWorm/random-perks-bingo/tree/26.3) / [main](https://github.com/HalfMirrorWorm/random-perks-bingo/tree/main) | `2.15.0+mc26.3` | 25 | 0.2.0 |
 | 26.2.x | [26.2](https://github.com/HalfMirrorWorm/random-perks-bingo/tree/26.2) | `2.15.0+mc26.2` | 25 | 0.1.5 |
 | 26.1.x | [26.1](https://github.com/HalfMirrorWorm/random-perks-bingo/tree/26.1) | `2.15.0+mc26.1` | 25 | 0.1.5 |
 | 1.21.11 | [1.21.11](https://github.com/HalfMirrorWorm/random-perks-bingo/tree/1.21.11) | `2.9.7+mc1.21.11` | 21 | 0.1.5 |
@@ -56,7 +58,7 @@
 
 `X`、`V`、`K` 可在「选项 → 按键控制 → 随机词条 Bingo」中修改。磁力棒跟随原版「选取方块」绑定。卡片文字显示省略号时，鼠标悬停即可阅读完整说明。特质、净化和升华界面可用滚轮或拖动滚动条浏览。
 
-### 0.1.9 的操作与状态
+### 0.2.0 的操作与状态
 
 - 「雪地靴」在雪层、雪块、细雪、沙子、红沙、泥巴和灵魂沙上提供 40% 移速加成，不需要穿特定靴子。「狼群效应」按当前已加载且属于你的狼计算，每只提供 10% 攻击伤害和移速加成，包含自身，按数量相加。支持「大狗嚼」和「驯兽师」。
 - 「传送枪」获得一把珍珠弩。主手持弩瞄准 64 格内两个相连的完整方块，左键开蓝门，右键开橙门，潜行右键清除。墙面、地板和天花板均可放置，不消耗弹药，不破坏方块。同一维度内每人一对门，玩家、生物、掉落物和弹射物可通过，乘骑状态除外。出口根据门面朝向转动速度和视角，空间不足时不传送。支撑被破坏、门所在区块卸载、持有者离开或换维度后相应门失效。
@@ -203,7 +205,7 @@
 
 进行中的词条状态和回顾每 600 tick（正常约 30 秒）保存一次，正常关服时也会保存。
 
-0.1.9 存档记录对局 ID，支持迁移 0.1.8 的旧格式。旧格式没有对局 ID，升级前请保留世界备份，避免混用不同世界或对局的文件。再次保存时保留上一份有效存档 `random-perks-bingo-perks.nbt.bak`。主文件损坏时会尝试读取同局备份，并把损坏文件保存在带 `.rejected-` 的路径。若局号不符、版本不兼容，或损坏且没有可用备份，将记录错误并暂停本局词条存档写入。
+0.2.0 沿用 0.1.9 的存档格式，记录对局 ID，并支持迁移 0.1.8 的旧格式。旧格式没有对局 ID，升级前请保留世界备份，避免混用不同世界或对局的文件。再次保存时保留上一份有效存档 `random-perks-bingo-perks.nbt.bak`。主文件损坏时会尝试读取同局备份，并把损坏文件保存在带 `.rejected-` 的路径。若局号不符、版本不兼容，或损坏且没有可用备份，将记录错误并暂停本局词条存档写入。
 
 ## 构建与测试
 
@@ -221,7 +223,7 @@
 ./gradlew build
 ```
 
-可安装的文件位于 `build/libs/random-perks-bingo-0.1.9.jar`。带 `-sources.jar` 后缀的文件是源码包。
+可安装的文件位于 `build/libs/random-perks-bingo-0.2.0.jar`。带 `-sources.jar` 后缀的文件是源码包。
 
 | Gradle 任务 | 用途 |
 | --- | --- |
