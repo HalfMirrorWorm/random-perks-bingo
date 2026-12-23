@@ -72,6 +72,9 @@ public class BigSnowballMixin {
         // 只在服务端结算伤害 (onEntityHit 在两端都会跑, 客户端那次只负责粒子/音效)
         if (!(self.level() instanceof ServerLevel serverWorld)) return;
 
+        if (!(self.getOwner() instanceof ServerPlayer shooter)
+                || !com.randomperks.game.TemporaryTerrain.canFreeze(shooter, living)) return;
+
         // 原版对烈焰人本来就打 3 点, 这里只补差额, 免得叠加成 6 点
         float amount = hit instanceof Blaze ? 0.0f : DAMAGE;
         if (amount > 0.0f) {
@@ -82,5 +85,6 @@ public class BigSnowballMixin {
         living.knockback(KNOCKBACK, self.getX() - living.getX(), self.getZ() - living.getZ(), living.damageSources().generic(), 0.0f);
         living.push(0.0, LAUNCH, 0.0);
         living.syncVelocity = true;
+        com.randomperks.game.TemporaryTerrain.freeze(living);
     }
 }

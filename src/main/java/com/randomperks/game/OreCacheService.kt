@@ -26,9 +26,8 @@ object OreCacheService {
     data class Pending(val chest: ChestBlockEntity, val source: ResourceKey<LootTable>)
 
     fun pending(player: ServerPlayer, state: BlockState, pos: BlockPos): Pending? {
-        val perks = PerkStateManager.get(player.uuid) ?: return null
-        if (!PerkSession.isEnabled() || !PerkTargets.isActive(player) || !CarryChests.isChest(state) ||
-            !perks.hasPerk(SeekerPerks.OreCache.id) && !perks.hasPerk(SeekerPerks.PrivateLoot.id)) return null
+        // 即使开箱者没有开箱词条，也要让其他玩家的藏宝图跳过这处宝藏。
+        if (!PerkSession.isEnabled() || !PerkTargets.isActive(player) || !CarryChests.isChest(state)) return null
         val chest = unopened(pos, state) { player.level().getBlockEntity(it) as? ChestBlockEntity } ?: return null
         return Pending(chest, chest.lootTable ?: return null)
     }
@@ -54,6 +53,8 @@ object OreCacheService {
     fun reward(player: ServerPlayer, pending: Pending, menuId: Int) {
         val menu = player.containerMenu as? ChestMenu ?: return
         if (menu.containerId != menuId || !opened(pending.chest, menu.container)) return
+        if (pending.source == net.minecraft.world.level.storage.loot.BuiltInLootTables.BURIED_TREASURE)
+            Exploration.opened(player.level(), pending.chest.blockPos)
         val perks = PerkStateManager.get(player.uuid) ?: return
         if (perks.hasPerk(SeekerPerks.PrivateLoot.id)) RelicService.reward(player, pending.source, pending.chest.blockPos)
         if (!perks.hasPerk(SeekerPerks.OreCache.id)) return

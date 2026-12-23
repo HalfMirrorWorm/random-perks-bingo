@@ -71,6 +71,10 @@ object RandomPerksMod : ModInitializer {
         // 驱动词条周期回调与重生重挂
         PerkTickService.register()
         com.randomperks.game.CrawlService.register()
+        com.randomperks.game.RiskPerks.register()
+        com.randomperks.game.GardenService.register()
+        com.randomperks.game.TemporaryTerrain.register()
+        com.randomperks.game.Exploration.register()
         com.randomperks.game.NavigatorService.register()
         com.randomperks.game.cursor.CursorService.register()
 

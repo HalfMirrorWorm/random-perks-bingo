@@ -62,13 +62,18 @@ object CombatSkills {
     fun parry(player: ServerPlayer, damage: DamageSource) {
         val attacker = damage.entity as? LivingEntity ?: return
         if (attacker === player || !attacker.isAlive || attacker.isSpectator) return
-        attacker.setAttached(until, attacker.level().gameTime + STUN)
-        stunned.add(attacker)
-        attacker.stopUsingItem()
-        if (attacker is Mob) attacker.navigation.stop()
+        disable(attacker, STUN)
         if (attacker is ServerPlayer)
             attacker.sendSystemMessage(Component.translatable("random-perks-bingo.field.stun"), true)
         RecapService.recordTrigger(player, HunterPerks.Parry.id)
+    }
+
+    internal fun disable(target: LivingEntity, ticks: Int) {
+        val end = maxOf(target.getAttached(until) ?: 0L, target.level().gameTime + ticks)
+        target.setAttached(until, end)
+        stunned.add(target)
+        target.stopUsingItem()
+        if (target is Mob) target.navigation.stop()
     }
 
     private fun eligible(owner: ServerPlayer, target: LivingEntity): Boolean {

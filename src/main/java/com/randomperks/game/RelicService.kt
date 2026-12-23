@@ -16,6 +16,8 @@ import net.minecraft.resources.Identifier
 import net.minecraft.resources.ResourceKey
 import net.minecraft.server.level.ServerPlayer
 import net.minecraft.world.entity.player.Player
+import net.minecraft.world.level.block.Block
+import net.minecraft.world.level.block.Blocks
 import net.minecraft.world.level.block.entity.BrushableBlockEntity
 import net.minecraft.world.level.block.entity.ChestBlockEntity
 import net.minecraft.world.level.storage.loot.BuiltInLootTables
@@ -40,27 +42,38 @@ object RelicService {
         }
         ServerTickEvents.END_SERVER_TICK.register { server ->
             for (p in server.playerList.players) {
-                if (PerkStateManager.get(p.uuid)?.hasPerk(SeekerPerks.RelicSight.id) != true || !PerkTargets.isActive(p)) {
+                val perks = PerkStateManager.get(p.uuid)
+                val relics = perks?.hasPerk(SeekerPerks.RelicSight.id) == true
+                val ruins = perks?.hasPerk(SeekerPerks.RuinSight.id) == true
+                if ((!relics && !ruins) || !PerkTargets.isActive(p)) {
                     if (p.getAttached(positions) != null) p.removeAttached(positions)
                     continue
                 }
                 if ((server.tickCount + p.id) % 15 != 0) continue
-                val result = nearby(p)
+                val result = nearby(p, relics, ruins)
                 if (view(p) != result) p.setAttached(positions, result)
             }
         }
     }
 
     /** 只给本人发送坐标，绝不读取容器内容或展开战利品。 */
-    private fun nearby(p: ServerPlayer): List<BlockPos> = buildList {
+    fun ruin(block: Block) = when (block) {
+        Blocks.SPAWNER, Blocks.TRIAL_SPAWNER,
+        Blocks.VAULT -> true
+        else -> false
+    }
+
+    private fun nearby(p: ServerPlayer, relics: Boolean, ruins: Boolean): List<BlockPos> = buildList {
+        val radius = if (ruins) 64 else 32
         val center = p.blockPosition()
-        for (x in (center.x - 32 shr 4)..(center.x + 32 shr 4))
-            for (z in (center.z - 32 shr 4)..(center.z + 32 shr 4)) {
+        for (x in (center.x - radius shr 4)..(center.x + radius shr 4))
+            for (z in (center.z - radius shr 4)..(center.z + radius shr 4)) {
                 val chunk = p.level().chunkSource.getChunkNow(x, z) ?: continue
                 for ((pos, entity) in chunk.blockEntities) {
-                    if (pos.distToCenterSqr(p.position()) > 1024.0) continue
-                    if (entity is BrushableBlockEntity || entity is ChestBlockEntity &&
-                        entity.lootTable == BuiltInLootTables.BURIED_TREASURE) add(pos)
+                    val dist = pos.distToCenterSqr(p.position())
+                    if (ruins && dist <= 4096 && ruin(entity.blockState.block)) add(pos)
+                    else if (relics && dist <= 1024 && (entity is BrushableBlockEntity || entity is ChestBlockEntity &&
+                        entity.lootTable == BuiltInLootTables.BURIED_TREASURE)) add(pos)
                     if (size == 2048) return@buildList
                 }
             }

@@ -792,7 +792,45 @@ object SeekerPerks {
         override fun icon() = ItemStack(Items.TRAPPED_CHEST)
     }
 
+    /** 藏宝猎人 */
+    object TreasureHunter : PerkDefinition {
+        override val id = "seeker_treasure_hunter"
+        override val rarity = PerkRarity.PURPLE
+        override val archetype = PerkArchetype.SEEKER
+        override fun icon() = ItemStack(Items.BURIED_TREASURE_MAP)
+    }
+
+    /** 冒险家 */
+    object Adventurer : PerkDefinition {
+        override val id = "seeker_adventurer"
+        override val rarity = PerkRarity.BLUE
+        override val archetype = PerkArchetype.SEEKER
+        override fun icon() = ItemStack(Items.COMPASS)
+        override fun onTick(ctx: PerkContext) = com.randomperks.game.Exploration.visit(ctx)
+    }
+
+    /** 废墟探索者 */
+    object RuinSight : PerkDefinition {
+        override val id = "seeker_ruin_sight"
+        override val rarity = PerkRarity.BLUE
+        override val archetype = PerkArchetype.SEEKER
+        override fun icon() = ItemStack(Items.TRIAL_SPAWNER)
+    }
+
+    /** 万能地图 */
+    object Atlas : PerkDefinition {
+        override val id = "seeker_atlas"
+        override val rarity = PerkRarity.PURPLE
+        override val archetype = PerkArchetype.SEEKER
+        override fun icon() = ItemStack(Items.FILLED_MAP)
+        override fun onAcquire(ctx: PerkContext) = com.randomperks.game.Exploration.giveAtlas(ctx.player)
+    }
+
     fun registerAll() {
+        PerkRegistry.register(TreasureHunter)
+        PerkRegistry.register(Adventurer)
+        PerkRegistry.register(RuinSight)
+        PerkRegistry.register(Atlas)
         PerkRegistry.register(RelicSight)
         PerkRegistry.register(SurfaceRoute)
         PerkRegistry.register(PrivateLoot)

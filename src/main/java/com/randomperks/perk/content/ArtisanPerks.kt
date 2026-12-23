@@ -659,7 +659,36 @@ object ArtisanPerks {
         override fun icon() = ItemStack(Items.BRICKS)
     }
 
+    /** 隐形阶梯 */
+    object AirSteps : PerkDefinition {
+        override val id = "artisan_air_steps"
+        override val rarity = PerkRarity.PURPLE
+        override val archetype = PerkArchetype.ARTISAN
+        override fun icon() = ItemStack(Items.BARRIER)
+        override fun onAcquire(ctx: PerkContext) = com.randomperks.game.TemporaryTerrain.give(ctx.player)
+    }
+
+    /** 无限耐久 */
+    object Endurance : PerkDefinition {
+        override val id = "artisan_endurance"
+        override val rarity = PerkRarity.RED
+        override val archetype = PerkArchetype.ARTISAN
+        override fun icon() = ItemStack(Items.ANVIL)
+    }
+
+    /** 背包即生命 */
+    object LifePack : PerkDefinition {
+        override val id = "artisan_life_pack"
+        override val rarity = PerkRarity.RED
+        override val archetype = PerkArchetype.ARTISAN
+        override fun icon() = ItemStack(Items.BUNDLE)
+        override fun onRemove(ctx: PerkContext) = com.randomperks.game.RiskPerks.removeLife(ctx.player)
+    }
+
     fun registerAll() {
+        PerkRegistry.register(AirSteps)
+        PerkRegistry.register(Endurance)
+        PerkRegistry.register(LifePack)
         PerkRegistry.register(Magnet)
         PerkRegistry.register(LineBuilder)
         PerkRegistry.register(Extraction)

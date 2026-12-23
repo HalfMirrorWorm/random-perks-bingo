@@ -8,6 +8,8 @@ import com.mojang.renderpearl.api.pipeline.DepthStencilState
 import com.mojang.renderpearl.api.pipeline.RenderPipeline
 import com.randomperks.client.net.ClientPerkNetworking
 import com.randomperks.game.OreSurvey
+import com.randomperks.game.Exploration
+import com.randomperks.game.RelicService
 import com.randomperks.perk.content.DelverPerks
 import com.randomperks.perk.content.SeekerPerks
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents
@@ -25,6 +27,7 @@ import net.minecraft.resources.Identifier
 import net.minecraft.tags.BlockTags
 import net.minecraft.tags.TagKey
 import net.minecraft.world.level.block.Block
+import net.minecraft.world.level.block.Blocks
 import net.minecraft.core.BlockPos
 
 /**
@@ -59,6 +62,7 @@ object XrayRenderer {
 
     /** 各矿石种类的轮廓颜色 (0xRRGGBB); 未列出的类别用白色 */
     private val ORE_COLORS = mapOf(
+        "spawner" to 0xA783FF, "trial" to 0x2CE9DA, "vault" to 0xFF7733,
         "relic" to 0xFFAD47, "buried" to 0xFF5D91,
         "coal" to 0x606060,
         "iron" to 0xD8AF93,
@@ -116,19 +120,38 @@ object XrayRenderer {
         return null
     }
 
+    private var treasureBeam: BlockPos? = null
     private var relics: Map<String, List<Segment>> = emptyMap()
     private fun archaeology(client: Minecraft) {
         val player = client.player
         val level = client.level
-        if (player == null || level == null || !ClientPerkNetworking.hasPerk(SeekerPerks.RelicSight.id)) {
+        val archaeology = ClientPerkNetworking.hasPerk(SeekerPerks.RelicSight.id)
+        val ruins = ClientPerkNetworking.hasPerk(SeekerPerks.RuinSight.id)
+        if (player == null || level == null || (!archaeology && !ruins)) {
             relics = emptyMap()
             return
         }
         if (tickCounter % 5 != 0) return
-        relics = com.randomperks.game.RelicService.view(player).filter {
-            level.hasChunk(it.x shr 4, it.z shr 4) && it.distToCenterSqr(player.position()) <= 1024.0
-        }.groupBy { if (level.getBlockState(it).block is net.minecraft.world.level.block.ChestBlock) "buried" else "relic" }
-            .mapValues { computeSegments(it.value.toSet()) }
+        val groups = mutableMapOf<String, MutableSet<BlockPos>>()
+        for (pos in RelicService.view(player)) {
+            if (!level.hasChunk(pos.x shr 4, pos.z shr 4)) continue
+            val block = level.getBlockState(pos).block
+            val dist = pos.distToCenterSqr(player.position())
+            if (RelicService.ruin(block)) {
+                if (!ruins || dist > 4096) continue
+            } else if (!archaeology || dist > 1024) continue
+            val kind = when (block) {
+                Blocks.SPAWNER -> "spawner"
+                Blocks.TRIAL_SPAWNER -> "trial"
+                Blocks.VAULT -> "vault"
+                Blocks.SUSPICIOUS_SAND,
+                Blocks.SUSPICIOUS_GRAVEL -> "relic"
+                is net.minecraft.world.level.block.ChestBlock -> "buried"
+                else -> continue
+            }
+            groups.getOrPut(kind) { mutableSetOf() }.add(pos)
+        }
+        relics = groups.mapValues { computeSegments(it.value) }
     }
 
     private fun dowsing(client: Minecraft) {
@@ -160,6 +183,7 @@ object XrayRenderer {
 
     fun clear() {
         survey = null
+        treasureBeam = null
         relics = emptyMap()
         matches = emptyMap()
         outlineSegments = emptyMap()
@@ -173,6 +197,7 @@ object XrayRenderer {
 
     /** 每秒扫描一次: 按种类收集矿石 → 计算并缓存各组可见轮廓段 */
     private fun tick(client: Minecraft) {
+        treasureBeam = client.player?.let(Exploration::visibleBeacon)
         archaeology(client)
         dowsing(client)
         tickCounter++
@@ -250,7 +275,23 @@ object XrayRenderer {
     private fun render(context: LevelRenderContext) {
         draw(context, outlineSegments, RADIUS)
         draw(context, matches, 32)
-        draw(context, relics, 32)
+        draw(context, relics, 64)
+        val target = treasureBeam ?: return
+        val camera = context.levelState().cameraRenderState.pos
+        val x = (target.x + 0.5 - camera.x).toFloat()
+        val z = (target.z + 0.5 - camera.z).toFloat()
+        val base = (target.y + 0.5 - camera.y).toFloat()
+        // 同一条光柱的外晕与金色内芯，复用矿石轮廓的穿透渲染管线。
+        context.submitNodeCollector().submitCustomGeometry(PoseStack(), XRAY_LINES) { _, v ->
+            fun beam(width: Float, r: Int, g: Int, b: Int, alpha: Int) {
+                for (y in listOf(base, base + 200f)) {
+                    v.addVertex(x, y, z).setColor(r, g, b, alpha).setNormal(0f, 1f, 0f).setLineWidth(width)
+                }
+            }
+            beam(10f, 255, 95, 28, 90)
+            beam(4f, 255, 194, 52, 255)
+            beam(1.5f, 255, 255, 210, 255)
+        }
     }
 
     private fun draw(context: LevelRenderContext, segmentsByKind: Map<String, List<Segment>>, radius: Int) {

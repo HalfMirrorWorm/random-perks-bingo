@@ -878,7 +878,38 @@ object HarvestPerks {
         override fun icon() = ItemStack(Items.BONE_MEAL)
     }
 
+    /** 插枝繁殖 */
+    object Cuttings : PerkDefinition {
+        override val id = "harvest_cuttings"
+        override val rarity = PerkRarity.BLUE
+        override val archetype = PerkArchetype.HARVEST
+        override fun icon() = ItemStack(Items.SHEARS)
+    }
+
+    /** 杂交育种 */
+    object Crossbreed : PerkDefinition {
+        override val id = "harvest_crossbreed"
+        override fun onPerkListChanged(ctx: PerkContext) = com.randomperks.game.GardenService.refresh(ctx.player)
+        override fun onRemove(ctx: PerkContext) = com.randomperks.game.GardenService.revoke(ctx.player)
+        override val rarity = PerkRarity.PURPLE
+        override val archetype = PerkArchetype.HARVEST
+        override fun icon() = ItemStack(Items.BEETROOT_SEEDS)
+    }
+
+    /** 水果忍者 */
+    object FruitNinja : PerkDefinition {
+        override val id = "harvest_fruit_ninja"
+        override val rarity = PerkRarity.BLUE
+        override val archetype = PerkArchetype.HARVEST
+        override fun icon() = ItemStack(Items.GLISTERING_MELON_SLICE)
+        override fun onBlockBreak(ctx: PerkContext, pos: BlockPos, blockState: BlockState) =
+            com.randomperks.game.GardenService.slice(ctx.player, blockState.block)
+    }
+
     fun registerAll() {
+        PerkRegistry.register(Cuttings)
+        PerkRegistry.register(Crossbreed)
+        PerkRegistry.register(FruitNinja)
         PerkRegistry.register(BoneGrowth)
         PerkRegistry.register(FieldMender)
         PerkRegistry.register(Gardener)

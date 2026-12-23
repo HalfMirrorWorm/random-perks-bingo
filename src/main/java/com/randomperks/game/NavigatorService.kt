@@ -43,7 +43,7 @@ object NavigatorService {
         }
     }
 
-    internal class Search(val origin: BlockPos) {
+    internal class Search(val origin: BlockPos, private val accept: (Target) -> Boolean = { true }) {
         private val center = ChunkPos.containing(origin)
         private var index = 0
         var best: Target? = null
@@ -52,6 +52,7 @@ object NavigatorService {
 
         fun consider(targets: List<Target>) {
             for (candidate in targets) {
+                if (!accept(candidate)) continue
                 val distance = sqrt(candidate.pos.distSqr(origin))
                 if (distance > limit || (distance == limit && best != null)) continue
                 best = candidate
@@ -79,8 +80,17 @@ object NavigatorService {
         }.sortedBy { (x, z) -> x * x + z * z }
     }
 
-    private class Route(val level: ServerLevel, origin: BlockPos) {
-        var search = Search(origin)
+    internal class Route(val level: ServerLevel, origin: BlockPos, val group: String? = null,
+                         accept: (Target) -> Boolean = { true }) {
+        var search = Search(origin, accept)
+        val placements by lazy {
+            val generator = level.chunkSource.generatorState
+            if (group == null) generator.possibleStructureSets().map { it.value().placement() }
+            else level.registryAccess().lookupOrThrow(Registries.STRUCTURE).let { registry ->
+                registry.registryKeySet().filter { Exploration.group(it.identifier()) == group }
+                    .flatMap { generator.getPlacementsForStructure(registry.getOrThrow(it)) }.distinct()
+            }
+        }
         var finished = false
         var target: Target? = null
         var waiting: CompletableFuture<ChunkAccess?>? = null
@@ -99,6 +109,7 @@ object NavigatorService {
                         if (routes.remove(player.uuid) != null) send(player, null)
                         continue
                     }
+                    if (Exploration.usingAtlas(player)) continue
                     val route = routes[player.uuid]
                     val here = player.blockPosition()
                     if (route == null || route.level !== player.level() ||
@@ -154,7 +165,12 @@ object NavigatorService {
             ServerPlayNetworking.send(player, NavigationS2C(player.level().dimension().identifier(), target?.pos))
     }
 
-    private fun advance(route: Route) {
+    internal fun focus(player: ServerPlayer, target: Target?) {
+        routes.remove(player.uuid)
+        if (enabled(player)) send(player, target)
+    }
+
+    internal fun advance(route: Route) {
         val level = route.level
         if (!level.structureManager().shouldGenerateStructures() || level.chunkSource.generatorState.possibleStructureSets().isEmpty()) {
             route.finished = true
@@ -198,7 +214,7 @@ object NavigatorService {
                 inspect(loaded)
                 return@repeat
             }
-            if (generator.possibleStructureSets().none { it.value().placement().isStructureChunk(generator, x, z) })
+            if (route.placements.none { it.isStructureChunk(generator, x, z) })
                 return@repeat
             // 26.3 的 getChunkFuture 在主线程调用会等待。异步入口由原版转发到区块执行器，
             // 只请求 STRUCTURE_STARTS，结果在以后一次服务端 tick 读取。
@@ -213,7 +229,7 @@ object NavigatorService {
         if (!ServerPlayNetworking.canSend(player, NavigationS2C.ID))
             return Component.translatable("random-perks-bingo.navigation.update")
         val route = routes[player.uuid]?.takeIf { it.level === player.level() }
-        val target = route?.target ?: return Component.translatable(
+        val target = Exploration.focus(player) ?: route?.target ?: return Component.translatable(
             if (route?.finished == true) "random-perks-bingo.navigation.none" else "random-perks-bingo.navigation.search"
         )
         val distance = sqrt(target.pos.distSqr(player.blockPosition())).roundToInt()

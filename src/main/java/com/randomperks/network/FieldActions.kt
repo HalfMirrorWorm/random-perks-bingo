@@ -33,3 +33,13 @@ data class BuildLine(val origin: BlockPos, val axis: Int, val count: Int) : Cust
     }
     override fun type() = ID
 }
+
+/** 只报告滚动方向，目标列表和地图更新由服务端决定。 */
+data class AtlasScroll(val forward: Boolean) : CustomPacketPayload {
+    companion object {
+        val ID = CustomPacketPayload.Type<AtlasScroll>(Identifier.fromNamespaceAndPath("random-perks-bingo", "atlas_scroll"))
+        val CODEC = StreamCodec.of<RegistryFriendlyByteBuf, AtlasScroll>(
+            { buf, packet -> buf.writeBoolean(packet.forward) }, { AtlasScroll(it.readBoolean()) })
+    }
+    override fun type() = ID
+}

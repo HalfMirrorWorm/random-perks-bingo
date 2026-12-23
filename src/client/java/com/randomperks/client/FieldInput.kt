@@ -4,6 +4,8 @@ import com.mojang.blaze3d.vertex.PoseStack
 import com.randomperks.game.ClientPerkFlags
 import com.randomperks.game.CombatSkills
 import com.randomperks.game.LineBuilding
+import com.randomperks.game.Exploration
+import com.randomperks.network.AtlasScroll
 import com.randomperks.game.MagnetService
 import com.randomperks.network.BuildLine
 import com.randomperks.network.MagnetAction
@@ -76,7 +78,15 @@ object FieldInput {
         return true
     }
     @JvmStatic fun scroll(amount: Double): Boolean {
-        if (!capturing() || thrown || amount == 0.0) return false
+        if (amount == 0.0) return false
+        val client = Minecraft.getInstance()
+        val p = client.player ?: return false
+        if (!grabbing && client.gui.screen() == null && p.isShiftKeyDown && Exploration.usingAtlas(p) &&
+            ClientPlayNetworking.canSend(AtlasScroll.ID)) {
+            ClientPlayNetworking.send(AtlasScroll(amount > 0))
+            return true
+        }
+        if (!capturing() || thrown) return false
         send(if (amount > 0) MagnetAction.FARTHER else MagnetAction.CLOSER)
         return true
     }

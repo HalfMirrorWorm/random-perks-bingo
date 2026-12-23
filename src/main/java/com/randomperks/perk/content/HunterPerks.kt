@@ -944,7 +944,26 @@ object HunterPerks {
         override fun icon() = ItemStack(Items.SHIELD)
     }
 
+    /** 背刺 */
+    object Backstab : PerkDefinition {
+        override val id = "hunter_backstab"
+        override val rarity = PerkRarity.BLUE
+        override val archetype = PerkArchetype.HUNTER
+        override fun icon() = ItemStack(Items.IRON_SWORD)
+    }
+
+    /** 等级主义 */
+    object Levelism : PerkDefinition {
+        override val id = "hunter_levelism"
+        override val rarity = PerkRarity.RED
+        override val archetype = PerkArchetype.HUNTER
+        override fun icon() = ItemStack(Items.EXPERIENCE_BOTTLE)
+        override fun onRemove(ctx: PerkContext) = com.randomperks.game.RiskPerks.removeLevel(ctx.player)
+    }
+
     fun registerAll() {
+        PerkRegistry.register(Backstab)
+        PerkRegistry.register(Levelism)
         PerkRegistry.register(Ricochet)
         PerkRegistry.register(Parry)
         PerkRegistry.register(FlyingAxe)

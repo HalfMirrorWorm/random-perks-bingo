@@ -87,6 +87,8 @@ object BingoLifecycle {
         ResonanceService.clear()
         SharedFortuneService.clear()
         com.randomperks.game.NavigatorService.clear()
+        com.randomperks.game.Exploration.clear()
+        ServerHolder.server?.let { com.randomperks.game.TemporaryTerrain.reset(it) }
         com.randomperks.game.cursor.CursorService.clear()
         com.randomperks.game.OreSurvey.clear()
         com.randomperks.game.BeastService.clearAll()

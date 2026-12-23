@@ -36,6 +36,11 @@ public class LivingEntityDamageMixin {
         Entity attacker = source.getEntity();
         // 荆棘/刺猬反弹的伤害不吃攻击者侧的增伤, 保证反弹比例就是实际受到伤害的比例
         boolean thorns = source.is(DamageTypes.THORNS);
+        if (source.is(DamageTypes.PLAYER_ATTACK) && attacker instanceof ServerPlayer melee
+                && source.getDirectEntity() == melee
+                && com.randomperks.game.RiskPerks.backstab(melee, (LivingEntity)(Object)this)) {
+            amount *= 2.0f;
+        }
 
         // 攻击者侧的修正: "恶魔契约" 造成伤害翻倍
         // (在受害者这一侧也能看到 attacker, 所以不用另开一个注入点)
