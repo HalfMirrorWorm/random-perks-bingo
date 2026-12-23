@@ -25,13 +25,7 @@ object Keybinds {
     lateinit var openCatalog: KeyMapping
         private set
 
-    lateinit var grab: KeyMapping
-        private set
-
     fun register() {
-        grab = KeyMappingHelper.registerKeyMapping(
-            KeyMapping("random-perks-bingo.field.grab", InputConstants.Type.KEYBOARD, InputConstants.KEY_B, CATEGORY)
-        )
         openChoices = KeyMappingHelper.registerKeyMapping(
             KeyMapping(
                 "key.random-perks-bingo.open_choices",

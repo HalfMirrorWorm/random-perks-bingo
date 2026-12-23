@@ -10,6 +10,11 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(Minecraft.class)
 public abstract class FieldInputMixin {
+    @Inject(method = "pickBlockOrEntity", at = @At("HEAD"), cancellable = true)
+    private void randomperks$grab(CallbackInfo ci) {
+        if (FieldInput.pick((Minecraft)(Object)this)) ci.cancel();
+    }
+
     @Inject(method = "startUseItem", at = @At("HEAD"), cancellable = true)
     private void randomperks$start(CallbackInfo ci) {
         if (FieldInput.begin((Minecraft)(Object)this)) ci.cancel();

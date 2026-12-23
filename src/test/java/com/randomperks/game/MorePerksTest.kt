@@ -52,6 +52,17 @@ class MorePerksTest {
         assertFalse(MagnetService.marked(ItemStack(Items.DEBUG_STICK)))
     }
 
+    @Test fun `vanilla pick binding dispatches to the magnet interception point`() {
+        val bytes = checkNotNull(javaClass.getResourceAsStream("/net/minecraft/client/Minecraft.class"))
+            .use { it.readBytes() }
+        val methods = ClassFile.of().parse(bytes).methods()
+        assertTrue(methods.any { it.methodName().equalsString("pickBlockOrEntity") && it.methodType().equalsString("()V") })
+        val keys = methods.single { it.methodName().equalsString("handleKeybinds") }.code().orElseThrow()
+        assertTrue(keys.filterIsInstance<java.lang.classfile.instruction.FieldInstruction>()
+            .any { it.name().equalsString("keyPickItem") })
+        assertTrue(keys.filterIsInstance<InvokeInstruction>().any { it.name().equalsString("pickBlockOrEntity") })
+    }
+
     @Test fun `magnet keeps distance bounded and excludes protected block kinds`() {
         assertEquals(2.0, MagnetService.range(-20.0))
         assertEquals(16.0, MagnetService.range(100.0))

@@ -45,7 +45,30 @@ object FieldInput {
         if (ClientPlayNetworking.canSend(MagnetAction.ID)) ClientPlayNetworking.send(MagnetAction(action))
     }
 
-    @JvmStatic fun capturing() = grabbing && Minecraft.getInstance().gui.screen() == null
+    private fun canGrab(client: Minecraft): Boolean {
+        val player = client.player ?: return false
+        return client.gui.screen() == null && player.isAlive && !player.isSpectator && !SoulCameraClient.active &&
+            ClientPerkFlags.has(ArtisanPerks.Magnet.id) && MagnetService.marked(player.mainHandItem) &&
+            !CombatSkills.stunned(player) && ClientPlayNetworking.canSend(MagnetAction.ID)
+    }
+
+    /** 原版已消费选取键的按下事件。只在此次按下时开始抓取，切换到磁力棒不会误触。 */
+    @JvmStatic fun pick(client: Minecraft): Boolean {
+        if (!canGrab(client)) return false
+        if (!grabbing && client.options.keyPickItem.isDown) {
+            send(MagnetAction.GRAB)
+            grabbing = true
+            thrown = false
+        }
+        return true
+    }
+
+    @JvmStatic fun capturing(): Boolean {
+        if (!grabbing) return false
+        val client = Minecraft.getInstance()
+        return client.options.keyPickItem.isDown && canGrab(client)
+    }
+
     @JvmStatic fun attack(): Boolean {
         if (!capturing()) return false
         if (!thrown) send(MagnetAction.THROW)
@@ -59,7 +82,7 @@ object FieldInput {
     }
 
     @JvmStatic fun begin(client: Minecraft): Boolean {
-        if (drag != null || grabbing) return true
+        if (drag != null || capturing()) return true
         val p = client.player ?: return false
         val level = client.level ?: return false
         if (!ClientPerkFlags.has(ArtisanPerks.LineBuilder.id) || p.isSpectator || !p.mayBuild() ||
@@ -86,15 +109,14 @@ object FieldInput {
             clear()
             return
         }
-        val rod = ClientPerkFlags.has(ArtisanPerks.Magnet.id) && MagnetService.marked(p.mainHandItem)
+        val rod = canGrab(client)
+        val pickKey = client.options.keyPickItem
         if (rod && !hint) p.sendOverlayMessage(Component.translatable("random-perks-bingo.field.hint",
-            Keybinds.grab.translatedKeyMessage))
+            pickKey.translatedKeyMessage))
         hint = rod
-        while (Keybinds.grab.consumeClick()) { /* 按住期间只发送一次抓取请求 */ }
-        val pressed = rod && Keybinds.grab.isDown
-        if (pressed != grabbing) {
-            send(if (pressed) MagnetAction.GRAB else MagnetAction.DROP)
-            grabbing = pressed
+        if (grabbing && (!rod || !pickKey.isDown)) {
+            if (!thrown) send(MagnetAction.DROP)
+            grabbing = false
             thrown = false
         }
         val d = drag ?: return
