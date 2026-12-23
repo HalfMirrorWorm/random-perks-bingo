@@ -685,7 +685,28 @@ object ArtisanPerks {
         override fun onRemove(ctx: PerkContext) = com.randomperks.game.RiskPerks.removeLife(ctx.player)
     }
 
+    /** 传送枪 */
+    object PortalGun : PerkDefinition {
+        override val id = "artisan_portal_gun"
+        override val rarity = PerkRarity.GOLD
+        override val archetype = PerkArchetype.ARTISAN
+        override fun icon() = com.randomperks.game.PortalService.gun()
+        override fun onAcquire(ctx: PerkContext) = PerkEffects.giveStack(ctx.player, com.randomperks.game.PortalService.gun())
+        override fun onRemove(ctx: PerkContext) = com.randomperks.game.PortalService.clear(ctx.player.uuid)
+    }
+
+    /** 一心多用 */
+    object Multitask : PerkDefinition {
+        override val id = "artisan_multitask"
+        override val rarity = PerkRarity.RED
+        override val archetype = PerkArchetype.ARTISAN
+        override fun icon() = ItemStack(Items.CLOCK)
+        override fun onRemove(ctx: PerkContext) = com.randomperks.game.MultitaskService.remove(ctx.player)
+    }
+
     fun registerAll() {
+        PerkRegistry.register(PortalGun)
+        PerkRegistry.register(Multitask)
         PerkRegistry.register(AirSteps)
         PerkRegistry.register(Endurance)
         PerkRegistry.register(LifePack)

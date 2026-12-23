@@ -43,3 +43,16 @@ data class AtlasScroll(val forward: Boolean) : CustomPacketPayload {
     }
     override fun type() = ID
 }
+
+/** 只发送颜色或清除动作。服务端自行射线检测。 */
+data class PortalShot(val action: Int) : CustomPacketPayload {
+    companion object {
+        const val BLUE = 0
+        const val ORANGE = 1
+        const val CLEAR = 2
+        val ID = CustomPacketPayload.Type<PortalShot>(Identifier.fromNamespaceAndPath("random-perks-bingo", "portal_shot"))
+        val CODEC = StreamCodec.of<RegistryFriendlyByteBuf, PortalShot>(
+            { buf, packet -> buf.writeVarInt(packet.action) }, { PortalShot(it.readVarInt()) })
+    }
+    override fun type() = ID
+}

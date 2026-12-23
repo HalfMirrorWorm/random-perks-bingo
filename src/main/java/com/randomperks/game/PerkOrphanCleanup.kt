@@ -24,6 +24,7 @@ object PerkOrphanCleanup {
         Attributes.MOVEMENT_SPEED,
         Attributes.BLOCK_BREAK_SPEED,
         Attributes.ATTACK_DAMAGE,
+        Attributes.ATTACK_SPEED,
         Attributes.ARMOR,
         Attributes.KNOCKBACK_RESISTANCE,
         Attributes.JUMP_STRENGTH,

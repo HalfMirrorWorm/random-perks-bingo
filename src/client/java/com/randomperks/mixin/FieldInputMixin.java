@@ -27,6 +27,6 @@ public abstract class FieldInputMixin {
 
     @Inject(method = "continueAttack", at = @At("HEAD"), cancellable = true)
     private void randomperks$hold(boolean attacking, CallbackInfo ci) {
-        if (FieldInput.capturing()) ci.cancel();
+        if (FieldInput.capturing() || FieldInput.gunHeld()) ci.cancel();
     }
 }

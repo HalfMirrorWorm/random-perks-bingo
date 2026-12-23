@@ -61,6 +61,7 @@ object PerkNetworking {
         PayloadTypeRegistry.serverboundPlay().register(MagnetAction.ID, MagnetAction.CODEC)
         PayloadTypeRegistry.serverboundPlay().register(BuildLine.ID, BuildLine.CODEC)
         PayloadTypeRegistry.serverboundPlay().register(AtlasScroll.ID, AtlasScroll.CODEC)
+        PayloadTypeRegistry.serverboundPlay().register(PortalShot.ID, PortalShot.CODEC)
         PayloadTypeRegistry.clientboundPlay().register(StealOpenS2C.ID, StealOpenS2C.CODEC)
         PayloadTypeRegistry.clientboundPlay().register(ItemSelectOpenS2C.ID, ItemSelectOpenS2C.CODEC)
         PayloadTypeRegistry.clientboundPlay().register(StealTargetsS2C.ID, StealTargetsS2C.CODEC)
@@ -180,6 +181,10 @@ object PerkNetworking {
         ServerPlayNetworking.registerGlobalReceiver(MagnetAction.ID) { packet, context ->
             val player = context.player()
             context.server().execute { com.randomperks.game.MagnetService.handle(player, packet.action) }
+        }
+        ServerPlayNetworking.registerGlobalReceiver(PortalShot.ID) { packet, context ->
+            val player = context.player()
+            context.server().execute { com.randomperks.game.PortalService.shoot(player, packet.action) }
         }
         ServerPlayNetworking.registerGlobalReceiver(AtlasScroll.ID) { packet, context ->
             val player = context.player()

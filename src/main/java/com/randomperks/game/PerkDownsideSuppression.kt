@@ -16,6 +16,8 @@ object PerkDownsideSuppression {
 
     /** 有明确负面效果、可被"净化"的词条 */
     val ELIGIBLE = setOf(
+        "hunter_vampirism",         // 阳光灼烧
+        "artisan_multitask",         // 操作减速
         "artisan_endurance",         // 饥饿消耗翻倍
         "hunter_levelism",           // 受伤降级
         "artisan_nya_axe",          // 永久虚弱 I

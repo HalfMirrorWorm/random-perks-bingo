@@ -961,7 +961,17 @@ object HunterPerks {
         override fun onRemove(ctx: PerkContext) = com.randomperks.game.RiskPerks.removeLevel(ctx.player)
     }
 
+    /** 吸血鬼 */
+    object Vampirism : PerkDefinition {
+        override val id = "hunter_vampirism"
+        override val rarity = PerkRarity.RED
+        override val archetype = PerkArchetype.HUNTER
+        override fun icon() = ItemStack(Items.REDSTONE)
+        override fun onRemove(ctx: PerkContext) = com.randomperks.game.NightAndPack.removeNight(ctx.player)
+    }
+
     fun registerAll() {
+        PerkRegistry.register(Vampirism)
         PerkRegistry.register(Backstab)
         PerkRegistry.register(Levelism)
         PerkRegistry.register(Ricochet)

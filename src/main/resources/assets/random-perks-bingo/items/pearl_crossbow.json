@@ -1,0 +1,9 @@
+{
+  "model": {
+    "type": "minecraft:composite",
+    "models": [
+      { "type": "minecraft:model", "model": "minecraft:item/crossbow_pulling_2" },
+      { "type": "minecraft:model", "model": "random-perks-bingo:item/pearl_mount" }
+    ]
+  }
+}

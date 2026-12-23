@@ -53,7 +53,8 @@ object CombatSkills {
 
     @JvmStatic
     fun parrying(entity: LivingEntity): Boolean {
-        if (entity !is Player || !entity.useItem.`is`(Items.SHIELD) || !withinWindow(entity.ticksUsingItem)) return false
+        if (entity !is Player || !withinWindow(entity.ticksUsingItem) ||
+            !entity.useItem.`is`(Items.SHIELD) && MultitaskService.shield(entity) == null) return false
         return if (entity.level().isClientSide) ClientPerkFlags.has(HunterPerks.Parry.id)
         else PerkStateManager.get(entity.uuid)?.hasPerk(HunterPerks.Parry.id) == true
     }

@@ -35,6 +35,7 @@ object BeastService {
 
     @JvmStatic
     fun controlled(mob: Mob) = !mob.level().isClientSide && mob in bonds
+    fun owner(mob: Mob): UUID? = bonds[mob]?.takeIf { it.pet }?.owner
     fun tamed(entity: Entity) = entity is Mob && bonds[entity]?.pet == true
     fun clear(owner: UUID, pet: Boolean) { bonds.entries.removeIf { it.value == Bond(owner, pet) } }
     fun clearAll() { bonds.clear(); food.clear() }
@@ -112,6 +113,9 @@ object BeastService {
                 !NecromancerService.isFollower(it) && !it.isInvulnerable &&
                 (it !is NeutralMob || it.target === owner) && (it !is OwnableEntity || it.ownerReference == null)
         }.minByOrNull { it.distanceToSqr(owner) }
+        // 驯兽师接管移动和攻击的狼也使用同一份狼群加成。
+        val factor = if (mob is net.minecraft.world.entity.animal.wolf.Wolf)
+            1.0 + NightAndPack.bonus(NightAndPack.packSize(owner.uuid)) else 1.0
         val goal = enemy ?: owner
         val delta = goal.position().subtract(mob.position())
         val reach = if (enemy == null) 2.5 else (mob.bbWidth + enemy.bbWidth) / 2 + 1.1
@@ -120,10 +124,10 @@ object BeastService {
             val pos = owner.position().subtract(Vec3.directionFromRotation(0f, owner.yRot).scale(1.8))
             if (level.noCollision(mob, mob.boundingBox.move(pos.subtract(mob.position())))) mob.setPos(pos)
         } else if (delta.lengthSqr() > reach * reach) {
-            val dir = Vec3(delta.x, 0.0, delta.z).normalize().scale(0.38)
+            val dir = Vec3(delta.x, 0.0, delta.z).normalize().scale(minOf(delta.length(), 0.38 * factor))
             mob.move(MoverType.SELF, if (mob.horizontalCollision && mob.onGround()) dir.add(0.0, 0.55, 0.0) else dir)
         } else if (enemy != null && tick % 20 == 0 && mob.hasLineOfSight(enemy)) {
-            enemy.hurtServer(level, mob.damageSources().mobAttack(mob), 4f)
+            enemy.hurtServer(level, mob.damageSources().mobAttack(mob), (4.0 * factor).toFloat())
         }
     }
 

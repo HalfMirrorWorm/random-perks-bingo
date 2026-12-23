@@ -420,7 +420,17 @@ object SwiftPerks {
         override fun icon() = ItemStack(Items.OAK_FENCE)
     }
 
+    /** 雪地靴 */
+    object SnowBoots : PerkDefinition {
+        override val id = "swift_snow_boots"
+        override val rarity = PerkRarity.GREEN
+        override val archetype = PerkArchetype.SWIFT
+        override fun icon() = ItemStack(Items.LEATHER_BOOTS)
+        override fun onRemove(ctx: PerkContext) = com.randomperks.game.NightAndPack.removeBoots(ctx.player)
+    }
+
     fun registerAll() {
+        com.randomperks.perk.PerkRegistry.register(SnowBoots)
         com.randomperks.perk.PerkRegistry.register(Climbing)
         com.randomperks.perk.PerkRegistry.register(Vault)
         com.randomperks.perk.PerkRegistry.register(WaterSkip)

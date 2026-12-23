@@ -28,6 +28,7 @@ object RandomPerksClient : ClientModInitializer {
         AutoBridgeClient.register()
         Keybinds.register()
         FieldInput.register()
+        com.randomperks.client.render.PortalRenderer.register()
         AbilityHandler.register()
         com.randomperks.client.render.XrayRenderer.register()
         com.randomperks.client.render.NavigatorRenderer.register()

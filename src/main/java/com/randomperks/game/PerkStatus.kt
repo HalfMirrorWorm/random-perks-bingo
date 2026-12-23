@@ -182,6 +182,14 @@ internal object PerkStatus {
             "artisan_shared_fortune" -> text("sharing", SharedFortuneService.recipientCount(player))
             "artisan_revive_armor" -> text(if (memory[ReviveArmorService.USED_KEY] == "1") "spent" else "ready")
             "artisan_nya_axe" -> text(if (NyaAxeService.hasUsed(player)) "spent" else "granted")
+            "swift_snow_boots" -> text(if (NightAndPack.onTerrain(player)) "active" else "inactive")
+            "summon_wolf_pack" -> NightAndPack.packSize(player.uuid).let {
+                Component.translatable("random-perks-bingo.gates.wolves", it, it * 10)
+            }
+            "artisan_portal_gun" -> Component.translatable("random-perks-bingo.gates.gates", PortalService.size(player.uuid))
+            "hunter_vampirism" -> Component.translatable(if (NightAndPack.night(player))
+                "random-perks-bingo.gates.night" else "random-perks-bingo.gates.day")
+            "artisan_multitask" -> text("active")
             "artisan_life_pack" -> Component.translatable("random-perks-bingo.explore.empty", RiskPerks.freeSlots(player))
             "hunter_levelism" -> Component.translatable("random-perks-bingo.explore.level", player.experienceLevel, player.experienceLevel * 3)
             "artisan_endurance", "seeker_ruin_sight" -> text("active")

@@ -1,0 +1,22 @@
+{
+  "parent": "minecraft:item/crossbow",
+  "textures": { "pearl": "minecraft:item/ender_pearl", "particle": "minecraft:item/ender_pearl" },
+  "elements": [
+    {
+      "from": [0.5, 8.5, 6.9], "to": [7.5, 15.5, 9.1],
+      "faces": {
+        "south": { "uv": [0, 0, 16, 16], "texture": "#pearl" },
+        "north": { "uv": [16, 0, 0, 16], "texture": "#pearl" }
+      }
+    },
+    {
+      "from": [1.5, 9.5, 7], "to": [6.5, 14.5, 9],
+      "faces": {
+        "up": { "uv": [5, 6, 11, 10], "texture": "#pearl" },
+        "down": { "uv": [5, 6, 11, 10], "texture": "#pearl" },
+        "east": { "uv": [6, 5, 10, 11], "texture": "#pearl" },
+        "west": { "uv": [6, 5, 10, 11], "texture": "#pearl" }
+      }
+    }
+  ]
+}

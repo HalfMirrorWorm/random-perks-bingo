@@ -3,6 +3,8 @@ package com.randomperks.client
 import com.mojang.blaze3d.vertex.PoseStack
 import com.randomperks.game.ClientPerkFlags
 import com.randomperks.game.CombatSkills
+import com.randomperks.game.PortalService
+import com.randomperks.network.PortalShot
 import com.randomperks.game.LineBuilding
 import com.randomperks.game.Exploration
 import com.randomperks.network.AtlasScroll
@@ -34,11 +36,13 @@ object FieldInput {
     private var grabbing = false
     private var thrown = false
     private var hint = false
+    private var fired = false
 
     fun clear() {
         grabbing = false
         thrown = false
         hint = false
+        fired = false
         drag = null
         preview = emptyList()
     }
@@ -71,7 +75,23 @@ object FieldInput {
         return client.options.keyPickItem.isDown && canGrab(client)
     }
 
+    @JvmStatic fun gunHeld(): Boolean {
+        val mc = Minecraft.getInstance()
+        val p = mc.player ?: return false
+        return mc.gui.screen() == null && !p.isSpectator && !SoulCameraClient.active &&
+            PortalService.marked(p.mainHandItem)
+    }
+
+    private fun shoot(action: Int) {
+        if (ClientPerkFlags.has(ArtisanPerks.PortalGun.id) && ClientPlayNetworking.canSend(PortalShot.ID))
+            ClientPlayNetworking.send(PortalShot(action))
+    }
+
     @JvmStatic fun attack(): Boolean {
+        if (gunHeld()) {
+            shoot(PortalShot.BLUE)
+            return true
+        }
         if (!capturing()) return false
         if (!thrown) send(MagnetAction.THROW)
         thrown = true
@@ -92,6 +112,11 @@ object FieldInput {
     }
 
     @JvmStatic fun begin(client: Minecraft): Boolean {
+        if (gunHeld()) {
+            if (!fired) shoot(if (client.options.keyShift.isDown) PortalShot.CLEAR else PortalShot.ORANGE)
+            fired = true
+            return true
+        }
         if (drag != null || capturing()) return true
         val p = client.player ?: return false
         val level = client.level ?: return false
@@ -119,6 +144,7 @@ object FieldInput {
             clear()
             return
         }
+        if (!client.options.keyUse.isDown) fired = false
         val rod = canGrab(client)
         val pickKey = client.options.keyPickItem
         if (rod && !hint) p.sendOverlayMessage(Component.translatable("random-perks-bingo.field.hint",

@@ -533,7 +533,17 @@ object SummonPerks {
         override fun onRemove(ctx: PerkContext) = com.randomperks.game.BeastService.clear(ctx.player.uuid, false)
     }
 
+    /** 狼群效应 */
+    object WolfPack : PerkDefinition {
+        override val id = "summon_wolf_pack"
+        override val rarity = PerkRarity.PURPLE
+        override val archetype = PerkArchetype.SUMMON
+        override fun icon() = ItemStack(Items.BONE)
+        override fun onRemove(ctx: PerkContext) = com.randomperks.game.NightAndPack.removePack(ctx.player.uuid)
+    }
+
     fun registerAll() {
+        PerkRegistry.register(WolfPack)
         PerkRegistry.register(BeastTamer)
         PerkRegistry.register(Hypnotist)
         PerkRegistry.register(Necromancer)
