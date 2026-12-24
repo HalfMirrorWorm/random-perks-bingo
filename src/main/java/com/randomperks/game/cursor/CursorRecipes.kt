@@ -41,9 +41,9 @@ internal class CursorRecipes(recipes: Sequence<Recipe<*>>) {
             var fuel = -1
             if (cooking && heat < duration) {
                 fuel = inventory.indices.firstOrNull { left[it] > 0 && inventory[it].item in FUELS } ?: -1
-                if (fuel == -1) missing.add(FUELS)
+                if (fuel == -1) missing.add(FUELS) else left[fuel]--
             }
-            return Match(used, fuel, missing)
+            return Match(used, fuel, missing, left)
         }
 
         /** 结算时重读背包。所有输入、容器余物和产出都在副本上试放成功后才提交。 */
@@ -79,7 +79,7 @@ internal class CursorRecipes(recipes: Sequence<Recipe<*>>) {
         }
     }
 
-    data class Match(val used: IntArray, val fuel: Int, val missing: List<List<Item>>)
+    data class Match(val used: IntArray, val fuel: Int, val missing: List<List<Item>>, val remaining: IntArray)
     data class Change(val stacks: List<ItemStack>, val heat: Int)
     data class Step(val item: Item, val make: Formula? = null)
 
@@ -108,30 +108,31 @@ internal class CursorRecipes(recipes: Sequence<Recipe<*>>) {
 
     /** 每个目标只派出下一步。限制深度和搜索次数，避免锭、粒、块等可逆配方循环。 */
     fun plan(goal: Item, inventory: List<ItemStack>, heat: Int, reserve: Map<Item, Int>, nearby: Set<Item>): Step? {
-        val available = available(inventory, reserve)
         val path = mutableSetOf<Item>()
         var budget = 48
-        fun find(item: Item): Step? {
+        fun find(item: Item, available: IntArray): Step? {
             if (item in path) return null
             if (item in nearby) return Step(item)
             if (path.size >= 4 || budget <= 0) return null
             val options = byOutput[item] ?: return null
-            val branches = mutableListOf<List<List<Item>>>()
+            val branches = mutableListOf<Match>()
             for (formula in options) {
                 if (budget-- <= 0) break
                 val match = formula.match(inventory, heat, available)
                 if (match.missing.isEmpty()) return Step(item, formula)
-                branches.add(match.missing.distinct())
+                branches.add(match)
             }
             path.add(item)
             try {
                 // 例如缺铁矿时，不为铁锭配方反复开采煤。每一种缺料都须有获取途径。
-                for (branch in branches.sortedBy { missing -> missing.count { group -> group.none { it in nearby } } }) {
+                for (branch in branches.sortedBy { match -> match.missing.count { group -> group.none { it in nearby } } }) {
                     var next: Step? = null
                     var possible = true
-                    for (choices in branch) {
+                    // 每个候选配方独立保留已经匹配的材料。找缺料时不能拆掉上层配方
+                    // 已占用的铁锭（例如做桶缺一个锭时反复合成铁粒、铁锭）。
+                    for (choices in branch.missing.distinct()) {
                         val step = choices.firstOrNull { it in nearby && it !in path }?.let { Step(it) }
-                            ?: choices.firstNotNullOfOrNull { find(it) }
+                            ?: choices.firstNotNullOfOrNull { find(it, branch.remaining) }
                         if (step == null) {
                             possible = false
                             break
@@ -145,7 +146,7 @@ internal class CursorRecipes(recipes: Sequence<Recipe<*>>) {
                 path.remove(item)
             }
         }
-        return find(goal)
+        return find(goal, available(inventory, reserve))
     }
 
     companion object {

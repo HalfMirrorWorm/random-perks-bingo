@@ -108,7 +108,44 @@ class CursorTest {
             List(9) { Ingredient.of(Items.COAL) })
         val iron = SmeltingRecipe(common, AbstractCookingRecipe.CookingBookInfo(CookingBookCategory.MISC, ""),
             Ingredient.of(Items.RAW_IRON), ItemStackTemplate(Items.IRON_INGOT), 0.7f, 200)
-        return CursorRecipes(sequenceOf(planks, sticks, coal, block, iron))
+        val nuggets = ShapelessRecipe(common, book, ItemStackTemplate(Items.IRON_NUGGET, 9),
+            listOf(Ingredient.of(Items.IRON_INGOT)))
+        val ingot = ShapelessRecipe(common, book, ItemStackTemplate(Items.IRON_INGOT),
+            List(9) { Ingredient.of(Items.IRON_NUGGET) })
+        val bucket = ShapedRecipe(common, book, ShapedRecipePattern.of(
+            mapOf('i' to Ingredient.of(Items.IRON_INGOT)), "i i", " i "
+        ), ItemStackTemplate(Items.BUCKET))
+        return CursorRecipes(sequenceOf(planks, sticks, coal, block, nuggets, ingot, iron, bucket))
+    }
+
+    @Test fun `missing bucket materials must not turn the existing ingots into nuggets and back`() {
+        val book = recipes()
+        val goals = mapOf(Items.BUCKET to 1)
+        for (count in 1..2) {
+            val inventory = listOf(ItemStack(Items.IRON_INGOT, count), ItemStack.EMPTY)
+            assertNull(book.plan(Items.BUCKET, inventory, 0, goals, emptySet()))
+            val mine = book.plan(Items.BUCKET, inventory, 0, goals, setOf(Items.RAW_IRON, Items.COAL))
+            assertSame(Items.RAW_IRON, mine?.item)
+            val smelt = book.plan(Items.BUCKET, inventory + ItemStack(Items.RAW_IRON), 200, goals, emptySet())
+            assertTrue(smelt?.make?.cooking == true)
+            assertEquals(count, inventory[0].count)
+        }
+    }
+
+    @Test fun `real spare nuggets can still supply a bucket and direct nugget goals work`() {
+        val book = recipes()
+        val goals = mapOf(Items.BUCKET to 1)
+        val inventory = listOf(ItemStack(Items.IRON_INGOT, 2), ItemStack(Items.IRON_NUGGET, 9))
+        val step = assertNotNull(book.plan(Items.BUCKET, inventory, 0, goals, emptySet())?.make)
+        assertSame(Items.IRON_INGOT, step.output)
+        val next = assertNotNull(step.prepare(inventory, 0, goals, null)).stacks
+        val bucket = assertNotNull(book.plan(Items.BUCKET, next, 0, goals, emptySet())?.make)
+        assertSame(Items.BUCKET, bucket.output)
+        val result = assertNotNull(bucket.prepare(next, 0, goals, null)).stacks
+        assertSame(Items.BUCKET, result.single { !it.isEmpty }.item)
+        val nugget = book.plan(Items.IRON_NUGGET, listOf(ItemStack(Items.IRON_INGOT)), 0,
+            mapOf(Items.IRON_NUGGET to 1), emptySet())
+        assertSame(Items.IRON_NUGGET, nugget?.make?.output)
     }
 
     @Test fun `five workers claim distinct jobs and replan after an item arrives`() {
