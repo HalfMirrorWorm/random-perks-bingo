@@ -54,6 +54,7 @@
     "PortalItemMixin",
     "RecoveryCostMixin",
     "CrossbreedMixin",
+    "CursorBlockMixin",
     "SeedResultMixin",
     "SnowSurfaceMixin",
     "AirStepMixin",

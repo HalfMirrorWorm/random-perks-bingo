@@ -1,6 +1,15 @@
 package com.randomperks.game.cursor
 
 import com.randomperks.game.EquivalentTools
+import com.randomperks.game.MiningProducts
+import com.randomperks.game.GardenService
+import com.randomperks.perk.content.DelverPerks
+import com.randomperks.perk.content.HarvestPerks
+import com.randomperks.state.PerkStateManager
+import net.minecraft.core.registries.BuiltInRegistries
+import net.minecraft.resources.Identifier
+import net.minecraft.tags.ItemTags
+import net.minecraft.world.level.block.CropBlock
 import com.randomperks.game.PerkBoostQuery
 import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents
 import net.minecraft.core.BlockPos
@@ -14,18 +23,24 @@ import net.minecraft.world.level.block.Blocks
 import net.minecraft.world.level.block.state.BlockState
 import kotlin.math.ceil
 
-/** 每 tick 最多读一个已加载的非空区段；每种资源只缓存少量位置，不持有区块引用。 */
+/** 每次扫描最多读一个已加载的非空区段；每种资源只缓存少量位置，不持有区块引用。 */
 internal class CursorSurvey {
     private var origin = BlockPos.ZERO
     private var sections = emptyList<BlockPos>().iterator()
-    private val found = mutableMapOf<Item, MutableList<BlockPos>>()
-    private val predicted = mutableMapOf<BlockState, Item?>()
+    private val found = mutableMapOf<BlockState, MutableList<BlockPos>>()
+    private var lastScan = 0L
+    private val products = mutableMapOf<Item, Item>()
 
-    fun scan(player: ServerPlayer) {
+    fun scan(player: ServerPlayer, idle: Boolean) {
         val level = player.level()
+        if (!shouldScan(idle, lastScan, level.gameTime)) return
+        lastScan = level.gameTime
         if (!sections.hasNext() || player.blockPosition().distSqr(origin) > 144.0) {
             origin = player.blockPosition()
-            found.clear()
+            found.entries.removeIf { (_, sites) ->
+                sites.removeIf { it.distToCenterSqr(player.position()) > RANGE_SQR }
+                sites.isEmpty()
+            }
             sections = buildList {
                 for (x in (origin.x - RANGE shr 4)..(origin.x + RANGE shr 4))
                     for (z in (origin.z - RANGE shr 4)..(origin.z + RANGE shr 4))
@@ -41,85 +56,166 @@ internal class CursorSurvey {
             val chunk = level.chunkSource.getChunkNow(base.x shr 4, base.z shr 4) ?: return@repeat
             val section = chunk.getSection(level.getSectionIndex(base.y))
             if (section.hasOnlyAir()) return@repeat
-            for (y in 0..15) for (z in 0..15) for (x in 0..15) {
-                val state = section.getBlockState(x, y, z)
-                if (state.isAir) continue
-                val item = predicted.getOrElseCached(state) ?: continue
-                val sites = found.getOrPut(item) { mutableListOf() }
-                val distance = player.distanceToSqr(base.x + x + 0.5, base.y + y + 0.5, base.z + z + 0.5)
-                if (distance > RANGE_SQR || sites.size == 8 && distance >= sites.last().distToCenterSqr(player.position())) continue
-                val pos = base.offset(x, y, z)
-                sites.add(pos)
+            for ((state, offsets) in CursorSections.read(level, base, section)) {
+                val sites = found.getOrPut(state) { mutableListOf() }
                 sites.sortBy { it.distToCenterSqr(player.position()) }
-                if (sites.size > 8) sites.removeAt(8)
+                for (i in offsets) {
+                    val x = base.x + (i and 15)
+                    val y = base.y + (i shr 8)
+                    val z = base.z + (i shr 4 and 15)
+                    val distance = player.distanceToSqr(x + 0.5, y + 0.5, z + 0.5)
+                    if (distance > RANGE_SQR || sites.size >= 10 && distance >= sites.last().distToCenterSqr(player.position())) continue
+                    val pos = BlockPos(x, y, z)
+                    if (pos in sites) continue
+                    sites.add(pos)
+                    sites.sortBy { it.distToCenterSqr(player.position()) }
+                    if (sites.size > 10) sites.removeAt(10)
+                }
             }
             return
         }
     }
 
-    private fun MutableMap<BlockState, Item?>.getOrElseCached(state: BlockState): Item? {
-        if (containsKey(state)) return get(state)
-        val item = resource(state)
-        put(state, item)
-        return item
+    enum class Use { MINE, SILK, SMELT, SLICE, CUT, WATER, LAVA, BOTTLE, STRIP, GROW, TILL, PLANT, BRUSH }
+    data class Site(val pos: BlockPos, val state: BlockState, val tool: Item, val ticks: Int, val use: Use) {
+        // 原版每刷几次都会更新 DUSTED 属性，仍然是同一个可疑方块。
+        fun matches(current: BlockState) = current === state || use == Use.BRUSH && current.block === state.block
     }
 
-    data class Site(val pos: BlockPos, val state: BlockState, val tool: Item, val ticks: Int)
-
-    fun candidates(player: ServerPlayer, ignored: Set<BlockPos>): Map<Item, Site> = buildMap {
-        if (!player.mayBuild()) return@buildMap
+    fun candidates(player: ServerPlayer, ignored: Set<Any>, tools: List<ItemStack>, emit: (Item, Site) -> Unit) {
+        if (!player.mayBuild()) return
+        val perks = PerkStateManager.get(player.uuid) ?: return
         val equivalent = EquivalentTools.enabled(player)
-        for ((item, positions) in found) {
+        val level = player.level()
+        val fine = perks.hasPerk(DelverPerks.FineTouch.id)
+        val smelt = perks.hasPerk(DelverPerks.AutoSmelt.id)
+        val shears = tools.any { it.`is`(Items.SHEARS) }
+        val axe = tools.firstOrNull { it.`is`(ItemTags.AXES) }
+        val sword = tools.firstOrNull { it.`is`(ItemTags.SWORDS) }
+        val hoe = tools.firstOrNull { it.`is`(ItemTags.HOES) }
+        val powder = tools.any { it.`is`(Items.BONE_MEAL) }
+        val brush = tools.any { it.`is`(Items.BRUSH) }
+        for ((state, positions) in found) {
+            val block = state.block
+            val drop = resource(state)
+            val normal = drop?.let { tool(tools, state, it, equivalent) }
+            val silk = if ((fine || tools.any { MiningProducts.silk(it) }) &&
+                (block.asItem() !== drop && drop != null && state.requiresCorrectToolForDrops() ||
+                    state.`is`(BlockTags.LEAVES) || block === Blocks.CLAY || block === Blocks.GRASS_BLOCK ||
+                    block === Blocks.MELON || block === Blocks.VINE)) {
+                tool(tools.filter { MiningProducts.silk(it) || fine && it.has(net.minecraft.core.component.DataComponents.TOOL) },
+                    state, block.asItem(), equivalent)
+            } else null
+            positions.removeIf { pos -> !level.hasChunk(pos.x shr 4, pos.z shr 4) ||
+                level.getBlockState(pos) !== state || pos.distToCenterSqr(player.position()) > RANGE_SQR }
             for (pos in positions) {
                 if (pos in ignored || !accessible(player, pos)) continue
-                val state = player.level().getBlockState(pos)
-                if (resource(state) !== item) continue
-                val tool = tool(player.inventory.nonEquipmentItems, state, item, equivalent) ?: break
-                val hardness = state.getDestroySpeed(player.level(), pos)
+                fun offer(item: Item?, use: Use, using: Item, ticks: Int = 8) {
+                    if (item != null && item !== Items.AIR) emit(item, Site(pos, state, using, ticks, use))
+                }
+                val hardness = state.getDestroySpeed(level, pos)
                 if (hardness < 0) continue
-                val ticks = ceil(30.0 * hardness / EquivalentTools.speed(tool, state, equivalent).coerceAtLeast(0.1f)).toInt()
-                put(item, Site(pos, state, tool.item, ticks.coerceAtLeast(4)))
-                break
+                fun time(stack: ItemStack) = ceil(30.0 * hardness /
+                    EquivalentTools.speed(stack, state, equivalent).coerceAtLeast(0.1f)).toInt().coerceAtLeast(4)
+                if (normal != null) {
+                    offer(drop, Use.MINE, normal.item, time(normal))
+                    if (smelt && !MiningProducts.silk(normal))
+                        offer(products.getOrPut(drop) { MiningProducts.product(level, drop) ?: Items.AIR },
+                            Use.SMELT, normal.item, time(normal))
+                }
+                if (silk != null && !silk.isEmpty) offer(block.asItem(), Use.SILK, silk.item, time(silk))
+                if (shears && (state.`is`(BlockTags.LEAVES) || block === Blocks.VINE))
+                    offer(block.asItem(), Use.MINE, Items.SHEARS)
+                if (block === Blocks.COBWEB && sword != null) offer(Items.STRING, Use.MINE, sword.item)
+                if (shears && perks.hasPerk(HarvestPerks.Cuttings.id))
+                    offer(GardenService.sapling(block), Use.CUT, Items.SHEARS)
+                if (sword != null && perks.hasPerk(HarvestPerks.FruitNinja.id))
+                    offer(GardenService.fruit(block), Use.SLICE, sword.item, time(sword))
+                if (axe != null && state.`is`(BlockTags.LOGS)) {
+                    val id = BuiltInRegistries.BLOCK.getKey(block)
+                    offer(BuiltInRegistries.ITEM.getOptional(Identifier.fromNamespaceAndPath(id.namespace,
+                        "stripped_" + id.path)).orElse(null), Use.STRIP, axe.item)
+                }
+                when {
+                    block === Blocks.WATER && state.fluidState.isSource -> {
+                        offer(Items.WATER_BUCKET, Use.WATER, Items.BUCKET)
+                        offer(Items.POTION, Use.BOTTLE, Items.GLASS_BOTTLE)
+                    }
+                    block === Blocks.LAVA && state.fluidState.isSource -> offer(Items.LAVA_BUCKET, Use.LAVA, Items.BUCKET)
+                    block is CropBlock && !block.isMaxAge(state) && powder ->
+                        offer(crop(block), Use.GROW, Items.BONE_MEAL)
+                    (block === Blocks.DIRT || block === Blocks.GRASS_BLOCK || block === Blocks.FARMLAND) &&
+                        level.getBlockState(pos.above()).isAir && powder -> {
+                        for ((seed, output) in crops) if (tools.any { it.item === seed }) {
+                            if (block === Blocks.FARMLAND) offer(output, Use.PLANT, seed, 24)
+                            else if (hoe != null) offer(output, Use.TILL, hoe.item, 36)
+                        }
+                    }
+                    brush && (block === Blocks.SUSPICIOUS_SAND || block === Blocks.SUSPICIOUS_GRAVEL) ->
+                        offer(Items.BRUSH, Use.BRUSH, Items.BRUSH, 105)
+                }
             }
         }
     }
 
-    fun mine(player: ServerPlayer, site: Site, item: Item): Boolean {
+    fun mine(player: ServerPlayer, site: Site, item: Item, tool: ItemStack): Boolean {
         val level = player.level()
         val pos = site.pos
         if (!accessible(player, pos) || level.getBlockState(pos) !== site.state) return false
         val state = site.state
-        val tool = tool(player.inventory.nonEquipmentItems, state, item, EquivalentTools.enabled(player)) ?: return false
-        if (tool.item !== site.tool || !tool.canDestroyBlock(state, level, pos, player)) return false
+        if (tool.item !== site.tool || !tool.canDestroyBlock(state, level, pos, player) ||
+            state.requiresCorrectToolForDrops() && !EquivalentTools.correct(tool, state, EquivalentTools.enabled(player))) return false
+        if (site.use == Use.SILK && !MiningProducts.silk(tool) &&
+            PerkStateManager.get(player.uuid)?.hasPerk(DelverPerks.FineTouch.id) != true) return false
+        if (site.use != Use.SILK && state.block.asItem() !== item && MiningProducts.silk(tool)) return false
         if (!PlayerBlockBreakEvents.BEFORE.invoker().beforeBlockBreak(level, player, pos, state, null)) {
             PlayerBlockBreakEvents.CANCELED.invoker().onBlockBreakCanceled(level, player, pos, state, null)
             return false
         }
         if (level.getBlockState(pos) !== state) return false
-        val before = tool.copy()
+        val before = if (site.use == Use.SILK) MiningProducts.precise(player, tool) else tool.copy()
         val removed = state.block.playerWillDestroy(level, pos, state, player)
         if (!level.removeBlock(pos, false)) return false
         state.block.destroy(level, pos, removed)
         tool.mineBlock(level, state, pos, player)
-        // 鼠标按原版掉落规划任务，避免玩家的临时精准采集或自动冶炼改变目标产物。
+        // 仅在任务要求成品时启用冶炼，不受玩家当前潜行状态影响。
         breakingFor = player
+        smelting = site.use == Use.SMELT
         try {
             state.block.playerDestroy(level, player, pos, state, null, before)
             PlayerBlockBreakEvents.AFTER.invoker().afterBlockBreak(level, player, pos, state, null)
         } finally {
+            smelting = false
             breakingFor = null
         }
-        found[item]?.remove(pos)
+        found[state]?.remove(pos)
         return true
     }
 
     companion object {
+        internal fun shouldScan(idle: Boolean, last: Long, now: Long) = !idle || now - last >= 2
         var breakingFor: ServerPlayer? = null
             private set
         const val RANGE = 32
         const val RANGE_SQR = 1024.0
 
-        private fun accessible(player: ServerPlayer, pos: BlockPos): Boolean {
+        var smelting = false
+            private set
+        val crops by lazy { mapOf(Items.WHEAT_SEEDS to Items.WHEAT, Items.BEETROOT_SEEDS to Items.BEETROOT,
+            Items.CARROT to Items.CARROT, Items.POTATO to Items.POTATO) }
+        fun crop(block: net.minecraft.world.level.block.Block) = when (block) {
+            Blocks.WHEAT -> Items.WHEAT
+            Blocks.BEETROOTS -> Items.BEETROOT
+            Blocks.CARROTS -> Items.CARROT
+            Blocks.POTATOES -> Items.POTATO
+            else -> null
+        }
+        fun relevant(state: BlockState) = resource(state) != null || state.`is`(BlockTags.LEAVES) ||
+            state.block is CropBlock || state.block === Blocks.COBWEB || state.block === Blocks.VINE ||
+            state.block === Blocks.SUSPICIOUS_SAND || state.block === Blocks.SUSPICIOUS_GRAVEL ||
+            state.block === Blocks.FARMLAND || state.block === Blocks.WATER || state.block === Blocks.LAVA
+
+        fun accessible(player: ServerPlayer, pos: BlockPos): Boolean {
             val level = player.level()
             return player.mayBuild() && pos.distToCenterSqr(player.position()) <= RANGE_SQR &&
                 level.hasChunk(pos.x shr 4, pos.z shr 4) && level.worldBorder.isWithinBounds(pos) &&
@@ -127,9 +223,9 @@ internal class CursorSurvey {
         }
 
         internal fun tool(stacks: List<ItemStack>, state: BlockState, item: Item, equivalent: Boolean = false): ItemStack? {
-            var best: ItemStack? = if (state.requiresCorrectToolForDrops()) null else ItemStack.EMPTY
+            var best: ItemStack? = if (state.requiresCorrectToolForDrops() || state.block.asItem() === item && resource(state) !== item) null else ItemStack.EMPTY
             for (stack in stacks) {
-                if (stack.isEmpty || !stack.isDamageableItem) continue
+                if (stack.isEmpty || !stack.has(net.minecraft.core.component.DataComponents.TOOL)) continue
                 if (state.requiresCorrectToolForDrops() && !EquivalentTools.correct(stack, state, equivalent)) continue
                 if (state.block.asItem() !== item && stack.enchantments.keySet().any { it.`is`(Enchantments.SILK_TOUCH) }) continue
                 if (best == null || EquivalentTools.speed(stack, state, equivalent) >

@@ -15,24 +15,30 @@ internal class CursorRecipes(recipes: Sequence<Recipe<*>>) {
         val slots: List<Ingredient?>,
         val width: Int,
     ) {
+        val outputCount = when (recipe) {
+            is SmeltingRecipe -> recipe.assemble(SingleRecipeInput(ItemStack.EMPTY)).count
+            is CraftingRecipe -> recipe.assemble(CraftingInput.EMPTY).count
+            else -> 1
+        }.coerceAtLeast(1)
         val cooking = recipe is SmeltingRecipe
         val duration = (recipe as? SmeltingRecipe)?.cookingTime()?.coerceAtLeast(1) ?: 20
         @Suppress("DEPRECATION") // 只用于列举候选，结算仍用 Ingredient.test 和 Recipe.matches。
-        private val choices = slots.map { ingredient ->
+        val choices = slots.map { ingredient ->
             ingredient?.items()?.map { it.value() }?.toList().orEmpty()
         }
 
-        private val order = slots.indices.sortedBy { choices[it].size }
+        val order = slots.indices.sortedBy { choices[it].size }
 
         /** 同一格材料可重复使用至其堆叠数量。未匹配的格子供上游查找原料。 */
-        fun match(inventory: List<ItemStack>, heat: Int, available: IntArray): Match {
+        fun match(inventory: List<ItemStack>, heat: Int, available: IntArray, chosen: List<Item?>): Match {
             val left = available.copyOf()
             val used = IntArray(slots.size) { -1 }
             val missing = mutableListOf<List<Item>>()
             // 先占用候选最少的格子，避免宽泛的标签抢走唯一材料。
             for (slot in order) {
                 val ingredient = slots[slot] ?: continue
-                val i = inventory.indices.firstOrNull { left[it] > 0 && ingredient.test(inventory[it]) }
+                val i = inventory.indices.firstOrNull { left[it] > 0 && ingredient.test(inventory[it]) &&
+                    (chosen.isEmpty() || inventory[it].item === chosen[slot]) }
                 if (i == null) missing.add(choices[slot]) else {
                     used[slot] = i
                     left[i]--
@@ -43,12 +49,12 @@ internal class CursorRecipes(recipes: Sequence<Recipe<*>>) {
                 fuel = inventory.indices.firstOrNull { left[it] > 0 && inventory[it].item in FUELS } ?: -1
                 if (fuel == -1) missing.add(FUELS) else left[fuel]--
             }
-            return Match(used, fuel, missing, left)
+            return Match(used, fuel, missing)
         }
 
         /** 结算时重读背包。所有输入、容器余物和产出都在副本上试放成功后才提交。 */
-        fun prepare(inventory: List<ItemStack>, heat: Int, reserve: Map<Item, Int>, level: ServerLevel?): Change? {
-            val match = match(inventory, heat, available(inventory, reserve))
+        fun prepare(inventory: List<ItemStack>, heat: Int, reserve: Map<Item, Int>, level: ServerLevel?, chosen: List<Item?> = emptyList()): Change? {
+            val match = match(inventory, heat, available(inventory, reserve), chosen)
             if (match.missing.isNotEmpty()) return null
             val next = inventory.map { it.copy() }.toMutableList()
             val inputs = match.used.map { if (it < 0) ItemStack.EMPTY else next[it].split(1) }
@@ -79,11 +85,10 @@ internal class CursorRecipes(recipes: Sequence<Recipe<*>>) {
         }
     }
 
-    data class Match(val used: IntArray, val fuel: Int, val missing: List<List<Item>>, val remaining: IntArray)
+    data class Match(val used: IntArray, val fuel: Int, val missing: List<List<Item>>)
     data class Change(val stacks: List<ItemStack>, val heat: Int)
-    data class Step(val item: Item, val make: Formula? = null)
 
-    private val byOutput = recipes.mapNotNull { recipe ->
+    internal val byOutput = recipes.mapNotNull { recipe ->
         if (recipe is SmeltingRecipe && !recipe.isSpecial) {
             Formula(recipe, recipe.assemble(SingleRecipeInput(ItemStack.EMPTY)).item, listOf(recipe.input()), 1)
         } else {
@@ -92,65 +97,8 @@ internal class CursorRecipes(recipes: Sequence<Recipe<*>>) {
         }
     }.filter { it.slots.size in 1..9 && it.slots.any { slot -> slot != null } }.groupBy { it.output }
 
-    /** 不同格子如果需要同一份原料，先交给一个鼠标，下一轮再按实际收获分配。 */
-    fun dispatch(
-        inventory: List<ItemStack>, heat: Int, goals: Map<Item, Int>, nearby: Set<Item>,
-        active: Map<Item, Item>, capacity: Int,
-    ): Map<Item, Step> = buildMap {
-        val claimed = active.values.toMutableSet()
-        for ((goal, count) in goals) {
-            if (size >= capacity) break
-            if (goal in active || inventory.sumOf { if (it.item === goal) it.count else 0 } >= count) continue
-            val step = plan(goal, inventory, heat, goals, nearby) ?: continue
-            if (claimed.add(step.item)) put(goal, step)
-        }
-    }
-
-    /** 每个目标只派出下一步。限制深度和搜索次数，避免锭、粒、块等可逆配方循环。 */
-    fun plan(goal: Item, inventory: List<ItemStack>, heat: Int, reserve: Map<Item, Int>, nearby: Set<Item>): Step? {
-        val path = mutableSetOf<Item>()
-        var budget = 48
-        fun find(item: Item, available: IntArray): Step? {
-            if (item in path) return null
-            if (item in nearby) return Step(item)
-            if (path.size >= 4 || budget <= 0) return null
-            val options = byOutput[item] ?: return null
-            val branches = mutableListOf<Match>()
-            for (formula in options) {
-                if (budget-- <= 0) break
-                val match = formula.match(inventory, heat, available)
-                if (match.missing.isEmpty()) return Step(item, formula)
-                branches.add(match)
-            }
-            path.add(item)
-            try {
-                // 例如缺铁矿时，不为铁锭配方反复开采煤。每一种缺料都须有获取途径。
-                for (branch in branches.sortedBy { match -> match.missing.count { group -> group.none { it in nearby } } }) {
-                    var next: Step? = null
-                    var possible = true
-                    // 每个候选配方独立保留已经匹配的材料。找缺料时不能拆掉上层配方
-                    // 已占用的铁锭（例如做桶缺一个锭时反复合成铁粒、铁锭）。
-                    for (choices in branch.missing.distinct()) {
-                        val step = choices.firstOrNull { it in nearby && it !in path }?.let { Step(it) }
-                            ?: choices.firstNotNullOfOrNull { find(it, branch.remaining) }
-                        if (step == null) {
-                            possible = false
-                            break
-                        }
-                        if (next == null) next = step
-                    }
-                    if (possible) return next
-                }
-                return null
-            } finally {
-                path.remove(item)
-            }
-        }
-        return find(goal, available(inventory, reserve))
-    }
-
     companion object {
-        private fun available(inventory: List<ItemStack>, reserve: Map<Item, Int>): IntArray {
+        fun available(inventory: List<ItemStack>, reserve: Map<Item, Int>): IntArray {
             val keep = reserve.toMutableMap()
             return IntArray(inventory.size) { i ->
                 val stack = inventory[i]
@@ -162,10 +110,10 @@ internal class CursorRecipes(recipes: Sequence<Recipe<*>>) {
             }
         }
 
-        private val FUELS get() = listOf(Items.COAL, Items.CHARCOAL)
-        private const val COAL_TICKS = 1600
+        val FUELS by lazy { listOf(Items.COAL, Items.CHARCOAL) }
+        const val COAL_TICKS = 1600
 
-        private fun insert(stacks: MutableList<ItemStack>, stack: ItemStack): Boolean {
+        fun insert(stacks: MutableList<ItemStack>, stack: ItemStack): Boolean {
             if (stack.isEmpty) return true
             for (other in stacks) {
                 if (!ItemStack.isSameItemSameComponents(stack, other)) continue

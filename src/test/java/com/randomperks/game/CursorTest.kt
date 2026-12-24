@@ -5,6 +5,7 @@ import com.randomperks.perk.PerkArchetype
 import com.randomperks.perk.PerkRarity
 import com.randomperks.perk.content.SummonPerks
 import io.netty.buffer.Unpooled
+import me.jfenn.bingo.api.options.BingoGoal
 import me.jfenn.bingo.common.card.BingoCard
 import me.jfenn.bingo.common.card.BingoCardEntry
 import me.jfenn.bingo.common.card.data.ObjectiveData
@@ -18,6 +19,7 @@ import net.minecraft.core.component.DataComponents
 import net.minecraft.core.registries.BuiltInRegistries
 import net.minecraft.network.RegistryFriendlyByteBuf
 import net.minecraft.network.chat.Component
+import net.minecraft.world.item.Item
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.ItemStackTemplate
 import net.minecraft.world.item.Items
@@ -48,7 +50,7 @@ class CursorTest {
         val buf = RegistryFriendlyByteBuf(Unpooled.buffer(), RegistryAccess.fromRegistryOfRegistries(BuiltInRegistries.REGISTRY))
         try {
             val a = CursorFlight(Vec3(1.5, -22.0, 123456.75), 85, 128, 123L, 12, false)
-            val slots = listOf(a, null, a.copy(returning = true), a.copy(entity = 0), null)
+            val slots = listOf(a, null, a.copy(returning = true), a.copy(entity = 0, task = CursorTask.MAKE, product = 1, duration = 20, grid = List(9) { it }), null)
             CursorFlight.CODEC.encode(buf, slots)
             assertEquals(slots, CursorFlight.CODEC.decode(buf))
             assertEquals(0, buf.readableBytes())
@@ -73,15 +75,15 @@ class CursorTest {
         val other = team("blue")
         objectives.getValue("tile_1").teamsAchieved[ours.key] = Instant.EPOCH
         objectives.getValue("tile_2").teamsAchieved[other.key] = Instant.EPOCH
-        assertEquals(mapOf(Items.IRON_INGOT to 2, Items.STONE to 4), cursorGoals(card, ours))
+        assertEquals(mapOf(Items.IRON_INGOT to 2, Items.STONE to 4), cursorBoard(card, ours).goals)
         card.options.isLockoutMode = true
-        assertEquals(mapOf(Items.IRON_INGOT to 2), cursorGoals(card, ours))
+        assertEquals(mapOf(Items.IRON_INGOT to 2), cursorBoard(card, ours).goals)
         card.options.isHiddenItemsMode = true
-        assertTrue(cursorGoals(card, ours).isEmpty())
+        assertTrue(cursorBoard(card, ours).goals.isEmpty())
         objectives.getValue("tile_0").teamsSeen.add(ours.key)
-        assertEquals(mapOf(Items.IRON_INGOT to 2), cursorGoals(card, ours))
+        assertEquals(mapOf(Items.IRON_INGOT to 2), cursorBoard(card, ours).goals)
         objectives.getValue("tile_0").teamsAchieved[ours.key] = Instant.EPOCH
-        assertTrue(cursorGoals(card, ours).isEmpty())
+        assertTrue(cursorBoard(card, ours).goals.isEmpty())
     }
 
     @Test fun `ignore containers and immature crops and preview natural drops`() {
@@ -93,6 +95,11 @@ class CursorTest {
         assertSame(Items.RAW_IRON, CursorSurvey.resource(Blocks.DEEPSLATE_IRON_ORE.defaultBlockState()))
         assertNull(CursorSurvey.tool(emptyList(), Blocks.IRON_ORE.defaultBlockState(), Items.RAW_IRON))
     }
+
+    private fun CursorRecipes.plan(goal: Item, inventory: List<ItemStack>, heat: Int, reserve: Map<Item, Int>,
+                                   nearby: Set<Item>): Work? =
+        CursorPlanner(this).assign(inventory, heat, reserve + (goal to 1), nearby.map { Supply(it, it, 10) },
+            emptyList(), 5, focus = goal).firstOrNull()
 
     private fun recipes(): CursorRecipes {
         val common = Recipe.CommonInfo(true)
@@ -115,7 +122,9 @@ class CursorTest {
         val bucket = ShapedRecipe(common, book, ShapedRecipePattern.of(
             mapOf('i' to Ingredient.of(Items.IRON_INGOT)), "i i", " i "
         ), ItemStackTemplate(Items.BUCKET))
-        return CursorRecipes(sequenceOf(planks, sticks, coal, block, nuggets, ingot, iron, bucket))
+        val pick = ShapelessRecipe(common, book, ItemStackTemplate(Items.IRON_PICKAXE),
+            List(3) { Ingredient.of(Items.IRON_INGOT) } + List(2) { Ingredient.of(Items.STICK) })
+        return CursorRecipes(sequenceOf(planks, sticks, coal, block, nuggets, ingot, iron, bucket, pick))
     }
 
     @Test fun `missing bucket materials must not turn the existing ingots into nuggets and back`() {
@@ -152,15 +161,15 @@ class CursorTest {
         val book = recipes()
         val nearby = setOf(Items.OAK_LOG, Items.DIRT, Items.SAND, Items.CLAY_BALL, Items.DIAMOND, Items.COAL)
         val goals = (listOf(Items.STICK, Items.OAK_PLANKS) + nearby).associateWith { 1 }
-        val jobs = book.dispatch(emptyList(), 0, goals, nearby, emptyMap(), CursorFlight.COUNT)
+        val planner = CursorPlanner(book)
+        val supplies = nearby.map { Supply(it, it, 10) }
+        val jobs = planner.assign(emptyList(), 0, goals, supplies, emptyList(), CursorFlight.COUNT)
         assertEquals(5, jobs.size)
-        assertEquals(5, jobs.values.map { it.item }.distinct().size)
-        assertSame(Items.OAK_LOG, jobs.getValue(Items.STICK).item)
-        assertFalse(Items.OAK_PLANKS in jobs)
-        val busy = jobs.mapValues { it.value.item }
-        val next = book.dispatch(emptyList(), 0, goals, nearby, busy, 1)
-        assertEquals(setOf(Items.COAL), next.keys)
-        val done = book.dispatch(listOf(ItemStack(Items.COAL)), 0, goals, nearby, busy, 1)
+        assertEquals(5, jobs.map { it.item }.distinct().size)
+        assertEquals(1, jobs.count { it.item === Items.OAK_LOG })
+        val next = planner.assign(emptyList(), 0, goals, supplies, jobs, 1)
+        assertEquals(1, next.size)
+        val done = planner.assign(listOf(ItemStack(next.single().item)), 0, goals, supplies, jobs, 1)
         assertTrue(done.isEmpty())
     }
 
@@ -208,5 +217,142 @@ class CursorTest {
         assertEquals(1200, second.heat)
         assertEquals(listOf(Items.RAW_IRON to 1, target to 2), second.stacks.map { it.item to it.count })
         assertNull(book.plan(Items.COAL, emptyList(), 0, emptyMap(), emptySet()))
+    }
+
+    @Test fun `three iron sites and one fuel source can serve one bucket simultaneously`() {
+        val planner = CursorPlanner(recipes())
+        val sites = List(3) { Supply(Items.RAW_IRON, it, 20) } + List(3) { Supply(Items.COAL, 3 + it, 10) }
+        val jobs = planner.assign(emptyList(), 0, mapOf(Items.BUCKET to 1), sites, emptyList(), 5)
+        assertEquals(3, jobs.count { it.item === Items.RAW_IRON })
+        assertEquals(1, jobs.count { it.item === Items.COAL })
+        assertEquals(4, jobs.map { it.supply!!.key }.distinct().size)
+        assertTrue(planner.assign(emptyList(), 0, mapOf(Items.BUCKET to 1), sites, jobs, 1).isEmpty())
+    }
+
+    @Test fun `three smelters share one lump of coal and cannot spend coal that is still in transit`() {
+        val planner = CursorPlanner(recipes())
+        val raw = listOf(ItemStack(Items.RAW_IRON, 3))
+        val goals = mapOf(Items.BUCKET to 1)
+        val jobs = planner.assign(raw + ItemStack(Items.COAL), 0, goals, emptyList(), emptyList(), 5)
+        assertEquals(3, jobs.size)
+        assertTrue(jobs.all { it.make?.cooking == true })
+        val deferred = planner.assign(raw, 0, goals, listOf(Supply(Items.COAL, 1, 4)), emptyList(), 5)
+        assertEquals(Items.COAL, deferred.single().item)
+        assertTrue(planner.assign(raw + ItemStack(Items.COAL), 0, goals, emptyList(), emptyList(), 5,
+            locked = setOf(Items.COAL)).isEmpty())
+    }
+
+    @Test fun `bucket and pickaxe never book the same three ingots`() {
+        val planner = CursorPlanner(recipes())
+        val inv = listOf(ItemStack(Items.IRON_INGOT, 3), ItemStack(Items.STICK, 2))
+        val goals = linkedMapOf(Items.BUCKET to 1, Items.IRON_PICKAXE to 1)
+        val jobs = planner.assign(inv, 0, goals, emptyList(), emptyList(), 5)
+        assertEquals(Items.BUCKET, jobs.single().item)
+        assertTrue(planner.assign(inv, 0, goals, emptyList(), jobs, 4).isEmpty())
+        assertTrue(planner.assign(inv, 0, goals, emptyList(), emptyList(), 5, locked = setOf(Items.IRON_INGOT)).isEmpty())
+        assertEquals(Items.IRON_PICKAXE, planner.assign(inv, 0, goals, emptyList(), emptyList(), 5,
+            focus = Items.IRON_PICKAXE).single().item)
+    }
+
+    @Test fun `direct pickup wins ties but completing a line has higher priority`() {
+        val planner = CursorPlanner(recipes())
+        val goals = linkedMapOf(Items.BUCKET to 1, Items.APPLE to 1)
+        val supplies = listOf(Supply(Items.APPLE, 1, 1, pickup = true))
+        val inv = listOf(ItemStack(Items.IRON_INGOT, 3))
+        assertSame(Items.APPLE, planner.assign(inv, 0, goals, supplies, emptyList(), 1).single().goal)
+        assertSame(Items.BUCKET, planner.assign(inv, 0, goals, supplies, emptyList(), 1,
+            mapOf(Items.BUCKET to 1)).single().goal)
+    }
+
+    @Test fun `roles are preferences not restrictions`() {
+        assertEquals(0, CursorCrew.preferred(CursorTask.MINE, listOf(0, 4)))
+        assertEquals(4, CursorCrew.preferred(CursorTask.PICKUP, listOf(1, 4)))
+        assertEquals(3, CursorCrew.preferred(CursorTask.HUNT, listOf(3)))
+        assertNull(CursorCrew.preferred(CursorTask.FIGHT, emptyList()))
+    }
+
+    @Test fun `protected materials cannot start an unusable chain but can still finish a tile`() {
+        val planner = CursorPlanner(recipes())
+        val sources = List(6) { Supply(Items.OAK_LOG, it, 10) }
+        for (lock in listOf(Items.OAK_LOG, Items.OAK_PLANKS)) {
+            assertTrue(planner.assign(emptyList(), 0, mapOf(Items.STICK to 1), sources, emptyList(), 5,
+                locked = setOf(lock)).isEmpty())
+        }
+        val jobs = planner.assign(emptyList(), 0, mapOf(Items.OAK_LOG to 5), sources, emptyList(), 5,
+            locked = setOf(Items.OAK_LOG))
+        assertEquals(5, jobs.map { it.supply!!.key }.distinct().size)
+    }
+
+    @Test fun `idle scans resume and brush work survives only dust level changes`() {
+        assertFalse(CursorSurvey.shouldScan(true, 10, 11))
+        assertTrue(CursorSurvey.shouldScan(true, 10, 12))
+        assertTrue(CursorSurvey.shouldScan(false, 1, 1))
+        val sand = Blocks.SUSPICIOUS_SAND.defaultBlockState()
+        val changed = sand.cycle(net.minecraft.world.level.block.state.properties.BlockStateProperties.DUSTED)
+        val site = CursorSurvey.Site(net.minecraft.core.BlockPos.ZERO, sand, Items.BRUSH, 105, CursorSurvey.Use.BRUSH)
+        assertTrue(site.matches(changed))
+        assertFalse(site.matches(Blocks.SAND.defaultBlockState()))
+        assertFalse(site.copy(use = CursorSurvey.Use.MINE).matches(changed))
+    }
+
+    @Test fun `restored preferences and deliveries are personal and a focus belongs to a single board`() {
+        val card = UUID.randomUUID()
+        val state = com.randomperks.state.PlayerPerkState(UUID.randomUUID())
+        state.memory["cursor_locks"] = "minecraft:coal,minecraft:iron_pickaxe"
+        state.memory["cursor_target_$card"] = "minecraft:hopper"
+        state.memory["cursor_mode"] = "GATHER"
+        val settings = CursorSettings(state, card)
+        assertEquals(CursorMode.GATHER, settings.mode)
+        assertEquals(setOf(Items.COAL, Items.IRON_PICKAXE), settings.locked)
+        assertSame(Items.HOPPER, settings.focus)
+        assertNull(CursorSettings(state, UUID.randomUUID()).focus)
+        settings.record(CursorTask.FIGHT)
+        settings.record(CursorTask.SMELT)
+        settings.delivered()
+        val board = CursorBoard(emptyMap(), emptyMap(), List(25) { 0 })
+        val restored = CursorSettings(state, card).panel(board, false, List(5) { 0 })
+        assertEquals(listOf(1, 0, 0, 1, 1), restored.stats)
+        settings.finishFocus()
+        assertNull(CursorSettings(state, card).focus)
+    }
+
+    @Test fun `hunting sources only include eligible mob types`() {
+        assertTrue(Items.LEATHER in CursorActions.prey(net.minecraft.world.entity.EntityTypes.COW))
+        assertTrue(Items.GUNPOWDER in CursorActions.prey(net.minecraft.world.entity.EntityTypes.CREEPER))
+        assertTrue(CursorActions.prey(net.minecraft.world.entity.EntityTypes.WOLF).isEmpty())
+        assertTrue(CursorActions.prey(net.minecraft.world.entity.EntityTypes.PLAYER).isEmpty())
+    }
+
+    @Test fun `owner panel and order preserve board state locks statistics and grid index`() {
+        val card = UUID.randomUUID()
+        val panel = CursorPanel(card, List(25) { it - 10 }, List(25) { it % 3 }, List(64) { it + 1 },
+            CursorMode.GATHER, 12, listOf(10, 8, 6, 4, 2), true, List(5) { it * 7 })
+        val order = CursorOrder(card, CursorOrder.FOCUS, 24)
+        val buf = RegistryFriendlyByteBuf(Unpooled.buffer(), RegistryAccess.fromRegistryOfRegistries(BuiltInRegistries.REGISTRY))
+        try {
+            CursorPanel.CODEC.encode(buf, panel)
+            CursorOrder.CODEC.encode(buf, order)
+            assertEquals(panel, CursorPanel.CODEC.decode(buf))
+            assertEquals(order, CursorOrder.CODEC.decode(buf))
+            assertEquals(0, buf.readableBytes())
+            assertFailsWith<IllegalArgumentException> { CursorPanel.CODEC.encode(buf, panel.copy(locked = panel.locked + 65)) }
+        } finally { buf.release() }
+    }
+
+    @Test fun `board distinguishes a winning tile from a line and a normal tile`() {
+        val objectives = (0..24).associate {
+            val name = if (it == 4) "dirt" else "stone"
+            "tile_$it" to BingoObjective.ItemEntry("tile_$it", ObjectiveData.Item("minecraft:$name"), 1)
+        }
+        val card = BingoCard(entries = List(25) { BingoCardEntry("tile_$it", null, null) },
+            objectives = objectives, options = BingoCardOptions())
+        val team = BingoTeam("red", TextFactoryImpl().literal("red"), state = TeamState.Playing(card.id))
+        repeat(4) { objectives.getValue("tile_$it").teamsAchieved[team.key] = Instant.EPOCH }
+        card.options.goal = BingoGoal.Lines(1)
+        assertEquals(mapOf(Items.DIRT to 2, Items.STONE to 0), cursorBoard(card, team).priority)
+        card.options.goal = BingoGoal.Lines(2)
+        assertEquals(1, cursorBoard(card, team).priority[Items.DIRT])
+        card.options.goal = BingoGoal.Items(5)
+        assertEquals(2, cursorBoard(card, team).priority[Items.STONE])
     }
 }

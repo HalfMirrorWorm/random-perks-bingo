@@ -14,13 +14,17 @@ import net.minecraft.world.item.enchantment.EnchantmentHelper
 import net.minecraft.world.item.enchantment.Enchantments
 
 object MiningProducts {
-    private fun silk(stack: ItemStack) = stack.enchantments.keySet().any { it.`is`(Enchantments.SILK_TOUCH) }
+    internal fun silk(stack: ItemStack) = stack.enchantments.keySet().any { it.`is`(Enchantments.SILK_TOUCH) }
 
     /** 只改战利品与经验判定用的副本，原物品的时运、耐久和其他组件不变。 */
     @JvmStatic
     fun tool(player: ServerPlayer, held: ItemStack): ItemStack {
         if (!player.isShiftKeyDown || CursorSurvey.breakingFor === player || held.isEmpty || !held.has(DataComponents.TOOL) ||
             PerkStateManager.get(player.uuid)?.hasPerk(DelverPerks.FineTouch.id) != true || silk(held)) return held
+        return precise(player, held)
+    }
+
+    internal fun precise(player: ServerPlayer, held: ItemStack): ItemStack {
         val enchant = player.registryAccess().lookupOrThrow(Registries.ENCHANTMENT).getOrThrow(Enchantments.SILK_TOUCH)
         return preciseCopy(held, enchant)
     }
@@ -33,6 +37,12 @@ object MiningProducts {
             }
         }
 
+    internal fun product(level: net.minecraft.server.level.ServerLevel, item: net.minecraft.world.item.Item): net.minecraft.world.item.Item? {
+        val input = SingleRecipeInput(ItemStack(item))
+        return level.getServer().recipeManager.getRecipeFor(RecipeType.SMELTING, input, level)
+            .orElse(null)?.value()?.assemble(input)?.item
+    }
+
     internal fun batches(count: Int, result: ItemStack): List<ItemStack> {
         if (result.isEmpty || count <= 0) return emptyList()
         val total = count * result.count
@@ -42,7 +52,7 @@ object MiningProducts {
     /** 从实际掉落物出发，保留时运数量。只处理无额外数据的材料，不熔掉装备和容器内容。 */
     @JvmStatic
     fun smelt(player: ServerPlayer, held: ItemStack, drops: List<ItemStack>): List<ItemStack> {
-        if (drops.isEmpty() || player.isCreative || CursorSurvey.breakingFor === player || silk(held) ||
+        if (drops.isEmpty() || player.isCreative || CursorSurvey.breakingFor === player && !CursorSurvey.smelting || silk(held) ||
             PerkStateManager.get(player.uuid)?.hasPerk(DelverPerks.AutoSmelt.id) != true) return drops
         val level = player.level()
         var changed = false

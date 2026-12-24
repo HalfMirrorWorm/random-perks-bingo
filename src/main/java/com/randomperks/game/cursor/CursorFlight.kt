@@ -12,6 +12,10 @@ data class CursorFlight(
     val start: Long,
     val travel: Int,
     val returning: Boolean,
+    val task: CursorTask = CursorTask.GATHER,
+    val product: Int = 0,
+    val duration: Int = 0,
+    val grid: List<Int> = emptyList(),
 ) {
     companion object {
         const val COUNT = 5
@@ -28,12 +32,20 @@ data class CursorFlight(
                 buf.writeLong(flight.start)
                 buf.writeVarInt(flight.travel)
                 buf.writeBoolean(flight.returning)
+                buf.writeVarInt(flight.task.ordinal)
+                buf.writeVarInt(flight.product)
+                buf.writeVarInt(flight.duration)
+                require(flight.grid.size <= 9)
+                buf.writeVarInt(flight.grid.size)
+                flight.grid.forEach { buf.writeVarInt(it) }
             }
         }, { buf ->
             List(COUNT) {
                 if (!buf.readBoolean()) null else CursorFlight(
                     Vec3(buf.readDouble(), buf.readDouble(), buf.readDouble()), buf.readVarInt(), buf.readVarInt(), buf.readLong(),
-                    buf.readVarInt().coerceIn(1, 60), buf.readBoolean()
+                    buf.readVarInt().coerceIn(1, 60), buf.readBoolean(),
+                    CursorTask.entries[buf.readVarInt()], buf.readVarInt(), buf.readVarInt(),
+                    List(buf.readVarInt().also { require(it in 0..9) }) { buf.readVarInt() }
                 )
             }
         })
