@@ -8,7 +8,6 @@ import com.randomperks.perk.content.HarvestPerks
 import com.randomperks.state.PerkStateManager
 import net.minecraft.core.registries.BuiltInRegistries
 import net.minecraft.server.level.ServerPlayer
-import net.minecraft.tags.BlockTags
 import net.minecraft.world.entity.Mob
 import net.minecraft.world.entity.item.ItemEntity
 import net.minecraft.world.item.Item
@@ -92,21 +91,7 @@ internal class CursorOffers(
         }
     }
 
-    /** 仅在缺少木材类目标时备一根原木，不无条件拆地形。 */
-    fun stockpile(locked: Set<Item>): Target? {
-        if (!needsWood(board, inventory)) return null
-        return targets.entries.filter { it.key.item !in locked && it.value.site?.let { site ->
-            site.use == Use.MINE && site.state.`is`(BlockTags.LOGS)
-        } == true }.minByOrNull { it.key.cost }?.value
-    }
-
     companion object {
-        private val woodGoals by lazy { setOf(Items.STICK, Items.LADDER, Items.CHEST, Items.CRAFTING_TABLE, Items.COMPOSTER,
-            Items.BARREL, Items.PAINTING, Items.ITEM_FRAME, Items.TORCH) }
-        fun needsWood(board: CursorBoard, inventory: List<ItemStack>) = board.goals.any { (item, need) ->
-            item in woodGoals && inventory.sumOf { if (it.item === item) it.count else 0 } < need
-        } && inventory.none { it.`is`(net.minecraft.tags.ItemTags.LOGS) || it.`is`(net.minecraft.tags.ItemTags.PLANKS) }
-
         private val recyclable by lazy { setOf(Items.STICK, Items.LADDER, Items.CHEST, Items.CRAFTING_TABLE, Items.BOWL,
             Items.IRON_BARS, Items.RAIL, Items.TORCH, Items.CAULDRON) }
 

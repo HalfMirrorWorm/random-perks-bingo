@@ -112,8 +112,7 @@ class PerkListScreen(
     }
 
     private fun available(current: PlayerPerkList, id: String): Boolean =
-        (id == com.randomperks.game.cursor.CursorService.ID && current.uuid == selfUuid()) ||
-            (live?.let { it.entries[id]?.available == true } ?: (id in current.pendingPerkIds))
+        live?.let { it.entries[id]?.available == true } ?: (id in current.pendingPerkIds)
 
     private val sortState = PerkSortState()
     private var sortBoxes: List<Pair<PerkSortMode, IntArray>> = emptyList()
@@ -439,8 +438,7 @@ class PerkListScreen(
         val batteryWidth = if (perk.storable) PerkBatteryRenderer.width(perk.maxUses) else 0
 
         if (pending) {
-            val hint = Component.translatable(if (perk.id == com.randomperks.game.cursor.CursorService.ID)
-                "random-perks-bingo.cursor.manage" else "random-perks-bingo.list.click_to_use")
+            val hint = Component.translatable("random-perks-bingo.list.click_to_use")
             val hintX = x + cardWidth - 6 - font.width(hint)
             // 提示会与流派名或电池重叠时只保留闪烁绿边。
             if (hintX > batteryX + batteryWidth + 4) {
@@ -525,8 +523,7 @@ class PerkListScreen(
                 y % (CARD_HEIGHT + ROW_GAP) < CARD_HEIGHT && mouseY < listBottom()) {
                 val perk = perks.getOrNull(row * COLUMNS + col)
                 if (perk != null && available(current, perk.id)) {
-                    if (perk.id == com.randomperks.game.cursor.CursorService.ID) minecraft.gui.setScreen(CursorScreen(this))
-                    else ClientPerkNetworking.activatePerk(perk.id)
+                    ClientPerkNetworking.activatePerk(perk.id)
                     return true
                 }
             }

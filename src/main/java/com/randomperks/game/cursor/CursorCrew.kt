@@ -23,32 +23,17 @@ import java.util.UUID
 import kotlin.math.ceil
 
 /** 不预扣实物。工作时预留材料，完成时重新核验当前背包、目标和权限。 */
-internal class CursorCrew(val level: ServerLevel, val cardId: UUID, recipes: CursorRecipes, val options: CursorSettings) {
+internal class CursorCrew(val level: ServerLevel, val cardId: UUID, recipes: CursorRecipes) {
     private val planner = CursorPlanner(recipes)
     private val survey = CursorSurvey()
     private val slots = arrayOfNulls<Job>(CursorFlight.COUNT)
     private val denied = mutableMapOf<Any, Long>()
     private var heat = 0
     private var nextDispatch = 0L
-    private var recallUntil = 0L
     private var idle = false
-    private var lastOrder = -1L
 
     private data class Job(val flight: CursorFlight, val end: Long, val target: Target? = null, val work: Work? = null)
     fun claims(): List<Any> = slots.mapNotNull { it?.work?.supply?.key ?: it?.target?.site?.pos }
-    fun panel(board: CursorBoard) = options.panel(board, level.gameTime < recallUntil,
-        slots.map { Item.getId(it?.work?.goal ?: Items.AIR) })
-    fun order(p: ServerPlayer, board: CursorBoard, packet: CursorOrder) {
-        if (lastOrder == level.gameTime || !options.change(p, board, packet)) return
-        lastOrder = level.gameTime
-        recallUntil = when (packet.action) {
-            CursorOrder.RECALL -> if (options.mode == CursorMode.PAUSE) 0 else lastOrder + 100
-            CursorOrder.LOCK -> recallUntil
-            else -> 0
-        }
-        cancel(p)
-    }
-
     private fun travel(player: ServerPlayer, pos: Vec3) =
         ceil(player.position().distanceTo(pos) / 1.6).toInt().coerceIn(4, 22)
 
@@ -83,24 +68,15 @@ internal class CursorCrew(val level: ServerLevel, val cardId: UUID, recipes: Cur
 
     private fun inventory(p: ServerPlayer) = p.inventory.nonEquipmentItems
     private fun count(p: ServerPlayer, item: Item) = inventory(p).sumOf { if (it.item === item) it.count else 0 }
-    private fun reserved(board: CursorBoard): Map<Item, Int> = board.goals.toMutableMap().apply {
-        for (item in options.locked) put(item, Int.MAX_VALUE)
-    }
 
-    lateinit var currentBoard: CursorBoard
-        private set
+    private lateinit var currentBoard: CursorBoard
     fun tick(p: ServerPlayer, readBoard: () -> CursorBoard, occupied: Set<Any>): List<CursorFlight?>? {
         val now = level.gameTime
         if (!::currentBoard.isInitialized || now >= nextDispatch || slots.any { it != null && it.end <= now })
             currentBoard = readBoard()
         val board = currentBoard
         var changed = false
-        if (options.focus != null && options.focus !in board.goals) {
-            options.finishFocus()
-            cancel(p)
-        }
-        val working = options.mode != CursorMode.PAUSE && now >= recallUntil
-        if (working && board.goals.isNotEmpty() && !p.isCreative) {
+        if (!p.isCreative) {
             survey.scan(p, idle)
             if (PerkStateManager.get(p.uuid)?.hasPerk(DelverPerks.XrayVision.id) == true)
                 survey.scan(p, false)
@@ -113,7 +89,12 @@ internal class CursorCrew(val level: ServerLevel, val cardId: UUID, recipes: Cur
                 continue
             }
             val work = job.work
-            val valid = working && (work == null || count(p, work.goal) < (board.goals[work.goal] ?: 0)) &&
+            val needed = when {
+                work == null -> true
+                work.spare -> CursorReserves.needed(inventory(p), work.item)
+                else -> count(p, work.goal) < (board.goals[work.goal] ?: 0)
+            }
+            val valid = needed &&
                 target.entity?.let { it.isAlive && it.level() === level && it.distanceToSqr(p) <= CursorSurvey.RANGE_SQR } != false &&
                 target.site?.let { CursorSurvey.accessible(p, it.pos) && it.matches(level.getBlockState(it.pos)) } != false
             val elapsed = now - job.flight.start - job.flight.travel
@@ -126,12 +107,8 @@ internal class CursorCrew(val level: ServerLevel, val cardId: UUID, recipes: Cur
             if (valid && brushing && icon == null && now < job.end) continue
             cracks(p, i, job, true)
             if (icon == null) work?.supply?.let { denied[it.key] = now + 60 }
-            else {
-                options.record(target.task)
-                if (work != null && count(p, work.goal) >= board.goals.getValue(work.goal)) {
-                    options.delivered()
-                    RecapService.recordTrigger(p, CursorService.ID)
-                }
+            else if (work != null && !work.spare && count(p, work.goal) >= board.goals.getValue(work.goal)) {
+                RecapService.recordTrigger(p, CursorService.ID)
             }
             slots[i] = returning(p, target, icon ?: Items.AIR)
             changed = true
@@ -139,14 +116,14 @@ internal class CursorCrew(val level: ServerLevel, val cardId: UUID, recipes: Cur
         if (now >= nextDispatch) {
             nextDispatch = now + if (idle) 15 else 10
             denied.entries.removeIf { it.value <= now }
-            if (working) assign(p, board, occupied)
+            assign(p, board, occupied)
             idle = slots.none { it?.target != null }
             changed = true
         }
         return if (changed) slots.map { it?.flight } else null
     }
 
-    private fun tools(p: ServerPlayer) = inventory(p).filter { !it.isEmpty && it.item !in options.locked &&
+    private fun tools(p: ServerPlayer) = inventory(p).filter { !it.isEmpty &&
         it.customName == null && !it.nextDamageWillBreak() && it !== p.useItem }
 
     private fun assign(p: ServerPlayer, board: CursorBoard, occupied: Set<Any>) {
@@ -159,8 +136,11 @@ internal class CursorCrew(val level: ServerLevel, val cardId: UUID, recipes: Cur
             it.distanceToSqr(p) - (if (it.target === p) 1200 else 0) -
                 (if (it is Creeper && it.distanceToSqr(p) <= 36) 1600 else if (it.type == EntityTypes.SKELETON) 80 else 0)
         }
+        fun available(i: Int) = slots[i] == null || slots[i]?.work?.spare == true
         fun send(target: Target, work: Work? = null, delay: Int = 0) {
-            val i = preferred(target.task, slots.indices.filter { slots[it] == null }) ?: return
+            val i = preferred(target.task, slots.indices.filter { slots[it] == null },
+                slots.indices.filter { slots[it]?.work?.spare == true }, work?.spare == true) ?: return
+            slots[i]?.let { cracks(p, i, it, true) }
             val at = target.location(p)
             val travel = travel(p, at)
             val width = work?.make?.width ?: 3
@@ -178,21 +158,19 @@ internal class CursorCrew(val level: ServerLevel, val cardId: UUID, recipes: Cur
             send(Target(CursorTask.FIGHT, CursorActions.weapon(tools).item, 5, entity = mob), delay = delay)
         val danger = enemies.filter { it.target === p || it is Creeper && it.distanceToSqr(p) < 36 }
         val urgent = danger.firstOrNull { it.id !in engaged }
-        if (urgent != null && slots.none { it == null || it.target?.task == CursorTask.FIGHT }) {
+        if (urgent != null && slots.indices.none { available(it) || slots[it]?.target?.task == CursorTask.FIGHT }) {
             val i = slots.indices.maxBy { slots[it]!!.end }
             val old = slots[i]!!
             if (old.end > now + 10) { cracks(p, i, old, true); slots[i] = null }
         }
         if (urgent != null) defend(urgent)
-        if (options.mode == CursorMode.COMBAT) {
-            enemies.filter { it.id !in engaged }.take(3).forEach { defend(it) }
-        }
-        if (slots.none { it == null }) return
-        if (!p.isCreative && board.goals.isNotEmpty()) {
+        if (slots.indices.none(::available)) return
+        val offers = if (p.isCreative) null else
+            CursorOffers(p, board, tools, survey, occupied + denied.keys + claims(), engaged, mobs)
+        if (offers != null && board.goals.isNotEmpty()) {
             val jobs = slots.mapNotNull { it?.work }
-            val offers = CursorOffers(p, board, tools, survey, occupied + denied.keys + claims(), engaged, mobs)
             val work = planner.assign(inventory(p), heat, board.goals, offers.targets.keys.toList(),
-                jobs, slots.count { it == null }, board.priority, options.locked, options.focus)
+                jobs, slots.indices.count(::available), board.priority)
             for (task in work) {
                 val target = task.supply?.let { offers.targets[it] } ?: task.make?.let {
                     if (it.cooking) Target(CursorTask.SMELT, Items.FURNACE, it.duration)
@@ -200,21 +178,22 @@ internal class CursorCrew(val level: ServerLevel, val cardId: UUID, recipes: Cur
                 } ?: continue
                 if (target.entity?.id in engaged) continue
                 if (task.make != null && inventory(p).none { it.isEmpty } &&
-                    task.make.prepare(inventory(p), heat, reserved(board), level, task.inputs) == null) continue
+                    task.make.prepare(inventory(p), heat, board.goals, level, task.inputs) == null) continue
                 send(target, task)
             }
-            if (slots.all { it == null } && options.focus == null) offers.stockpile(options.locked)?.let { send(it) }
         }
-        val patrol = when (options.mode) {
-            CursorMode.COMBAT -> enemies
-            CursorMode.AUTO -> enemies.filter { it in danger || it.distanceToSqr(p) < 100 }
-            else -> danger
-        }
-        for (mob in patrol) if (mob.id !in engaged && slots.any { it == null }) defend(mob)
+        val patrol = enemies.filter { it in danger || it.distanceToSqr(p) < 100 }
+        for (mob in patrol) if (mob.id !in engaged && slots.indices.any(::available)) defend(mob)
         // 强敌可由多个鼠标轮流攻击，避开原版受伤无敌帧。
-        val strong = patrol.firstOrNull { it.health >= 16f } ?: return
-        val assigned = slots.count { it?.target?.entity === strong }
-        if (assigned in 1..2 && slots.any { it == null }) defend(strong, assigned * 10)
+        val strong = patrol.firstOrNull { it.health >= 16f }
+        if (strong != null) {
+            val assigned = slots.count { it?.target?.entity === strong }
+            if (assigned in 1..2 && slots.indices.any(::available)) defend(strong, assigned * 10)
+        }
+        if (offers == null || slots.none { it == null }) return
+        val spare = CursorReserves.plan(inventory(p), slots.mapNotNull { it?.work }, slots.count { it == null },
+            offers.targets.keys) { CursorReserves.safe(p, offers.targets.getValue(it)) }
+        for (task in spare) send(offers.targets.getValue(checkNotNull(task.supply)), task)
     }
 
     private fun perform(p: ServerPlayer, board: CursorBoard, job: Job): Item? {
@@ -246,21 +225,15 @@ internal class CursorCrew(val level: ServerLevel, val cardId: UUID, recipes: Cur
             if (!weapon.isEmpty && weapon.hurtEnemy(mob, p)) weapon.postHurtEnemy(mob, p)
             return Items.AIR
         }
-        if (work == null) {
-            val site = target.site ?: return null
-            if (tool == null || !CursorOffers.needsWood(board, inventory(p))) return null
-            return CursorActions.collectNew(p, target.location(p)) {
-                CursorActions.block(p, site, site.state.block.asItem(), tool, survey)
-            }
-        }
-        val reserve = reserved(board)
+        if (work == null || work.spare && !CursorReserves.safe(p, target)) return null
+        val reserve = board.goals
         if (work.make != null) {
             val change = work.make.prepare(inventory(p), heat, reserve, level, work.inputs) ?: return null
             commit(p, change.stacks)
             heat = change.heat
             return work.item
         }
-        if (work.fees.any { (item, n) -> count(p, item) < n + (board.goals[item] ?: 0) || item in options.locked }) return null
+        if (work.fees.any { (item, n) -> count(p, item) < n + (board.goals[item] ?: 0) }) return null
         when (val e = target.entity) {
             is ItemEntity -> return if (e.item.item === work.item && CursorActions.pickup(p, e)) work.item else null
             is Mob -> {
@@ -282,7 +255,10 @@ internal class CursorCrew(val level: ServerLevel, val cardId: UUID, recipes: Cur
     }
 
     companion object {
-        internal fun preferred(task: CursorTask, free: List<Int>): Int? {
+        internal fun preferred(task: CursorTask, free: List<Int>, gathering: List<Int> = emptyList(),
+                               spare: Boolean = false): Int? {
+            // 优先用空闲位置。只有正式任务和战斗可以打断补给。
+            val candidates = if (free.isEmpty() && !spare) gathering else free
             val index = when (task) {
                 CursorTask.MINE -> 0
                 CursorTask.FIGHT, CursorTask.HUNT -> 1
@@ -290,7 +266,7 @@ internal class CursorCrew(val level: ServerLevel, val cardId: UUID, recipes: Cur
                 CursorTask.GATHER, CursorTask.USE -> 3
                 CursorTask.PICKUP -> 4
             }
-            return if (index in free) index else free.firstOrNull()
+            return if (index in candidates) index else candidates.firstOrNull()
         }
 
         internal fun commit(p: ServerPlayer, stacks: List<ItemStack>) {

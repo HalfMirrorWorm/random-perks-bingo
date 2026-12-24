@@ -2,8 +2,6 @@ package com.randomperks.network
 
 import com.randomperks.RandomPerksMod
 import com.randomperks.game.CrawlService
-import com.randomperks.game.cursor.CursorOrder
-import com.randomperks.game.cursor.CursorService
 import com.randomperks.game.PerkAbilityService
 import com.randomperks.game.PerkBoostQuery
 import com.randomperks.game.PerkOfferService
@@ -64,7 +62,6 @@ object PerkNetworking {
         PayloadTypeRegistry.serverboundPlay().register(BuildLine.ID, BuildLine.CODEC)
         PayloadTypeRegistry.serverboundPlay().register(AtlasScroll.ID, AtlasScroll.CODEC)
         PayloadTypeRegistry.serverboundPlay().register(PortalShot.ID, PortalShot.CODEC)
-        PayloadTypeRegistry.serverboundPlay().register(CursorOrder.ID, CursorOrder.CODEC)
         PayloadTypeRegistry.clientboundPlay().register(StealOpenS2C.ID, StealOpenS2C.CODEC)
         PayloadTypeRegistry.clientboundPlay().register(ItemSelectOpenS2C.ID, ItemSelectOpenS2C.CODEC)
         PayloadTypeRegistry.clientboundPlay().register(StealTargetsS2C.ID, StealTargetsS2C.CODEC)
@@ -184,10 +181,6 @@ object PerkNetworking {
         ServerPlayNetworking.registerGlobalReceiver(MagnetAction.ID) { packet, context ->
             val player = context.player()
             context.server().execute { com.randomperks.game.MagnetService.handle(player, packet.action) }
-        }
-        ServerPlayNetworking.registerGlobalReceiver(CursorOrder.ID) { order, context ->
-            val player = context.player()
-            context.server().execute { CursorService.order(player, order) }
         }
         ServerPlayNetworking.registerGlobalReceiver(PortalShot.ID) { packet, context ->
             val player = context.player()

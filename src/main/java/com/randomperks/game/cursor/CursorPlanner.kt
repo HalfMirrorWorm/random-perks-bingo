@@ -11,6 +11,7 @@ internal data class Supply(
 internal data class Work(
     val goal: Item, val item: Item, val supply: Supply? = null, val make: CursorRecipes.Formula? = null,
     val inputs: List<Item?> = emptyList(), val fees: Map<Item, Int> = emptyMap(),
+    val spare: Boolean = false,
 ) {
     val amount get() = make?.outputCount ?: supply?.quantity ?: 1
     val kind get() = when {
@@ -49,7 +50,7 @@ internal class CursorPlanner(private val recipes: CursorRecipes) {
     }
 
     private class Search(
-        val recipes: CursorRecipes, val goal: Item, val supplies: Map<Item, List<Supply>>, val locked: Set<Item>,
+        val recipes: CursorRecipes, val goal: Item, val supplies: Map<Item, List<Supply>>,
     ) {
         var budget = 128
         private val path = mutableSetOf<Item>()
@@ -59,7 +60,7 @@ internal class CursorPlanner(private val recipes: CursorRecipes) {
 
         /** 为当前格再取得一件材料。一次配方的剩余产量可分给后续依赖。 */
         fun request(item: Item, stock: Stock): Stock? {
-            if (item in path || item in locked && item !== goal || --budget < 0) return null
+            if (item in path || --budget < 0) return null
             if ((stock.future[item] ?: 0) > 0) {
                 stock.promise(item, -1)
                 return stock
@@ -91,7 +92,7 @@ internal class CursorPlanner(private val recipes: CursorRecipes) {
                         if (selected != null) {
                             inputs[slot] = selected
                             next.consume(selected)
-                        } else if (choices.none { it !in path && it !in locked }) {
+                        } else if (choices.none { it !in path }) {
                             invalid = true
                             break
                         } else missing.add(choices)
@@ -156,23 +157,21 @@ internal class CursorPlanner(private val recipes: CursorRecipes) {
     fun assign(
         inventory: List<ItemStack>, heat: Int, goals: Map<Item, Int>, sources: List<Supply>,
         active: List<Work>, capacity: Int, priority: Map<Item, Int> = emptyMap(),
-        locked: Set<Item> = emptySet(), focus: Item? = null,
     ): List<Work> {
         if (capacity <= 0 || goals.isEmpty()) return emptyList()
-        val byItem = sources.filter { s -> s.spend.keys.none { it in locked } }
-            .sortedBy { it.cost }.groupBy { it.item }
+        val byItem = sources.sortedBy { it.cost }.groupBy { it.item }
         val counts = CursorRecipes.available(inventory, goals)
         val stock = Stock(mutableMapOf(), heat)
         for (i in inventory.indices) {
             val item = inventory[i].item
-            if (counts[i] > 0 && item !in locked) stock.hand[item] = (stock.hand[item] ?: 0) + counts[i]
+            if (counts[i] > 0) stock.hand[item] = (stock.hand[item] ?: 0) + counts[i]
         }
         active.forEach(stock::book)
         val remaining = goals.mapValues { (item, n) ->
             n - inventory.sumOf { if (it.item === item) it.count else 0 }
-        }.filter { (item, n) -> n > 0 && (focus == null || item === focus) }
+        }.filterValues { it > 0 }
         fun propose(goal: Item, limit: Int): List<Work> {
-            val search = Search(recipes, goal, byItem, locked)
+            val search = Search(recipes, goal, byItem)
             var sim = stock.fork()
             // 已在途的资源仅抵扣其所属目标的缺口。别的格子不能把同一份收获再算一次。
             sim.future.clear()

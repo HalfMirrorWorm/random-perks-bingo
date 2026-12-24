@@ -4,6 +4,8 @@ import net.minecraft.network.RegistryFriendlyByteBuf
 import net.minecraft.network.codec.StreamCodec
 import net.minecraft.world.phys.Vec3
 
+enum class CursorTask { MINE, FIGHT, MAKE, SMELT, GATHER, PICKUP, HUNT, USE, RECYCLE }
+
 /** 固定五个外观槽。只有任务变更才同步，不发送背包、棋盘或每帧坐标。 */
 data class CursorFlight(
     val destination: Vec3,

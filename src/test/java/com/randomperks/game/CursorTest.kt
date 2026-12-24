@@ -99,7 +99,7 @@ class CursorTest {
     private fun CursorRecipes.plan(goal: Item, inventory: List<ItemStack>, heat: Int, reserve: Map<Item, Int>,
                                    nearby: Set<Item>): Work? =
         CursorPlanner(this).assign(inventory, heat, reserve + (goal to 1), nearby.map { Supply(it, it, 10) },
-            emptyList(), 5, focus = goal).firstOrNull()
+            emptyList(), 5).firstOrNull { it.goal === goal }
 
     private fun recipes(): CursorRecipes {
         val common = Recipe.CommonInfo(true)
@@ -238,8 +238,8 @@ class CursorTest {
         assertTrue(jobs.all { it.make?.cooking == true })
         val deferred = planner.assign(raw, 0, goals, listOf(Supply(Items.COAL, 1, 4)), emptyList(), 5)
         assertEquals(Items.COAL, deferred.single().item)
-        assertTrue(planner.assign(raw + ItemStack(Items.COAL), 0, goals, emptyList(), emptyList(), 5,
-            locked = setOf(Items.COAL)).isEmpty())
+        assertTrue(planner.assign(raw + ItemStack(Items.COAL), 0, goals + (Items.COAL to 1),
+            emptyList(), emptyList(), 5).isEmpty())
     }
 
     @Test fun `bucket and pickaxe never book the same three ingots`() {
@@ -249,9 +249,9 @@ class CursorTest {
         val jobs = planner.assign(inv, 0, goals, emptyList(), emptyList(), 5)
         assertEquals(Items.BUCKET, jobs.single().item)
         assertTrue(planner.assign(inv, 0, goals, emptyList(), jobs, 4).isEmpty())
-        assertTrue(planner.assign(inv, 0, goals, emptyList(), emptyList(), 5, locked = setOf(Items.IRON_INGOT)).isEmpty())
+        assertTrue(planner.assign(inv, 0, goals + (Items.IRON_INGOT to 3), emptyList(), emptyList(), 5).isEmpty())
         assertEquals(Items.IRON_PICKAXE, planner.assign(inv, 0, goals, emptyList(), emptyList(), 5,
-            focus = Items.IRON_PICKAXE).single().item)
+            priority = mapOf(Items.IRON_PICKAXE to 2)).single().item)
     }
 
     @Test fun `direct pickup wins ties but completing a line has higher priority`() {
@@ -271,15 +271,10 @@ class CursorTest {
         assertNull(CursorCrew.preferred(CursorTask.FIGHT, emptyList()))
     }
 
-    @Test fun `protected materials cannot start an unusable chain but can still finish a tile`() {
+    @Test fun `one tile can claim five different trees`() {
         val planner = CursorPlanner(recipes())
         val sources = List(6) { Supply(Items.OAK_LOG, it, 10) }
-        for (lock in listOf(Items.OAK_LOG, Items.OAK_PLANKS)) {
-            assertTrue(planner.assign(emptyList(), 0, mapOf(Items.STICK to 1), sources, emptyList(), 5,
-                locked = setOf(lock)).isEmpty())
-        }
-        val jobs = planner.assign(emptyList(), 0, mapOf(Items.OAK_LOG to 5), sources, emptyList(), 5,
-            locked = setOf(Items.OAK_LOG))
+        val jobs = planner.assign(emptyList(), 0, mapOf(Items.OAK_LOG to 5), sources, emptyList(), 5)
         assertEquals(5, jobs.map { it.supply!!.key }.distinct().size)
     }
 
@@ -295,25 +290,39 @@ class CursorTest {
         assertFalse(site.copy(use = CursorSurvey.Use.MINE).matches(changed))
     }
 
-    @Test fun `restored preferences and deliveries are personal and a focus belongs to a single board`() {
-        val card = UUID.randomUUID()
-        val state = com.randomperks.state.PlayerPerkState(UUID.randomUUID())
-        state.memory["cursor_locks"] = "minecraft:coal,minecraft:iron_pickaxe"
-        state.memory["cursor_target_$card"] = "minecraft:hopper"
-        state.memory["cursor_mode"] = "GATHER"
-        val settings = CursorSettings(state, card)
-        assertEquals(CursorMode.GATHER, settings.mode)
-        assertEquals(setOf(Items.COAL, Items.IRON_PICKAXE), settings.locked)
-        assertSame(Items.HOPPER, settings.focus)
-        assertNull(CursorSettings(state, UUID.randomUUID()).focus)
-        settings.record(CursorTask.FIGHT)
-        settings.record(CursorTask.SMELT)
-        settings.delivered()
-        val board = CursorBoard(emptyMap(), emptyMap(), List(25) { 0 })
-        val restored = CursorSettings(state, card).panel(board, false, List(5) { 0 })
-        assertEquals(listOf(1, 0, 0, 1, 1), restored.stats)
-        settings.finishFocus()
-        assertNull(CursorSettings(state, card).focus)
+    @Test fun `combat and objectives can interrupt reserves but never displace an idle slot first`() {
+        val gathering = listOf(0, 3)
+        assertEquals(4, CursorCrew.preferred(CursorTask.MINE, listOf(4), gathering))
+        assertEquals(0, CursorCrew.preferred(CursorTask.MINE, emptyList(), gathering))
+        assertEquals(3, CursorCrew.preferred(CursorTask.FIGHT, emptyList(), listOf(3)))
+        assertNull(CursorCrew.preferred(CursorTask.PICKUP, emptyList(), gathering, spare = true))
+    }
+
+    @Test fun `spare workers prefer loose resources and never spend items or crowd the board`() {
+        val inventory = List(12) { ItemStack.EMPTY }
+        val sources = listOf(Supply(Items.COAL, 1, 3), Supply(Items.CHARCOAL, 2, 5, pickup = true),
+            Supply(Items.RAW_IRON, 3, 10), Supply(Items.IRON_INGOT, 4, 1, spend = mapOf(Items.RAIL to 16)),
+            Supply(Items.DIAMOND, 5, 1), Supply(Items.IRON_INGOT, 6, 2))
+        val jobs = CursorReserves.plan(inventory, emptyList(), 5, sources) { it.key != 6 }
+        assertEquals(listOf(Items.CHARCOAL, Items.RAW_IRON), jobs.map { it.item })
+        assertTrue(jobs.all { it.spare && it.make == null && it.fees.isEmpty() })
+        assertTrue(CursorReserves.plan(inventory, jobs, 3, sources) { true }.isEmpty())
+        val boardWork = Work(Items.BUCKET, Items.RAW_IRON, supply = sources[2])
+        assertEquals(Items.CHARCOAL, CursorReserves.plan(inventory, listOf(boardWork), 4, sources) { true }.single().item)
+        assertTrue(CursorReserves.plan(inventory, emptyList(), 0, sources) { true }.isEmpty())
+    }
+
+    @Test fun `keep four empty slots and stop at the combined fuel and iron limits`() {
+        val empty = List(5) { ItemStack.EMPTY }
+        val inv = empty + ItemStack(Items.COAL, 5) + ItemStack(Items.CHARCOAL, 3) +
+            ItemStack(Items.RAW_IRON, 4) + ItemStack(Items.IRON_INGOT, 2)
+        assertFalse(CursorReserves.needed(inv, Items.COAL))
+        assertFalse(CursorReserves.needed(inv, Items.RAW_IRON))
+        assertFalse(CursorReserves.needed(empty.drop(1), Items.RAW_IRON))
+        assertTrue(CursorReserves.needed(empty, Items.IRON_INGOT))
+        val sources = listOf(Supply(Items.COAL, 1, 2), Supply(Items.RAW_IRON, 2, 3))
+        assertEquals(1, CursorReserves.plan(empty, emptyList(), 4, sources) { true }.size)
+        assertTrue(CursorReserves.plan(inv, emptyList(), 4, sources) { true }.isEmpty())
     }
 
     @Test fun `hunting sources only include eligible mob types`() {
@@ -321,22 +330,6 @@ class CursorTest {
         assertTrue(Items.GUNPOWDER in CursorActions.prey(net.minecraft.world.entity.EntityTypes.CREEPER))
         assertTrue(CursorActions.prey(net.minecraft.world.entity.EntityTypes.WOLF).isEmpty())
         assertTrue(CursorActions.prey(net.minecraft.world.entity.EntityTypes.PLAYER).isEmpty())
-    }
-
-    @Test fun `owner panel and order preserve board state locks statistics and grid index`() {
-        val card = UUID.randomUUID()
-        val panel = CursorPanel(card, List(25) { it - 10 }, List(25) { it % 3 }, List(64) { it + 1 },
-            CursorMode.GATHER, 12, listOf(10, 8, 6, 4, 2), true, List(5) { it * 7 })
-        val order = CursorOrder(card, CursorOrder.FOCUS, 24)
-        val buf = RegistryFriendlyByteBuf(Unpooled.buffer(), RegistryAccess.fromRegistryOfRegistries(BuiltInRegistries.REGISTRY))
-        try {
-            CursorPanel.CODEC.encode(buf, panel)
-            CursorOrder.CODEC.encode(buf, order)
-            assertEquals(panel, CursorPanel.CODEC.decode(buf))
-            assertEquals(order, CursorOrder.CODEC.decode(buf))
-            assertEquals(0, buf.readableBytes())
-            assertFailsWith<IllegalArgumentException> { CursorPanel.CODEC.encode(buf, panel.copy(locked = panel.locked + 65)) }
-        } finally { buf.release() }
     }
 
     @Test fun `board distinguishes a winning tile from a line and a normal tile`() {
