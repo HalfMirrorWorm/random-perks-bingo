@@ -1,7 +1,6 @@
 package com.randomperks.client.render
 
 import com.randomperks.game.cursor.CursorFlight
-import com.randomperks.game.cursor.CursorTask
 import net.minecraft.world.phys.Vec3
 import kotlin.math.PI
 import kotlin.math.cos
@@ -18,8 +17,12 @@ class CursorMotion {
     private var began = 0.0
     private var firstPerson = false
 
+    var travelProgress = 0.0
+        private set
+
+    @JvmOverloads
     fun step(time: Double, flight: CursorFlight?, center: Vec3, patrol: Vec3, home: Vec3, target: Vec3,
-             attackOffset: Vec3, angle: Double, first: Boolean, camera: Vec3, forward: Vec3): Vec3 {
+             attackOffset: Vec3, angle: Double, first: Boolean, camera: Vec3, forward: Vec3, bend: Vec3 = Vec3.ZERO): Vec3 {
         val prior = last
         val reset = prior == null || time - prior.time !in 0.0..3.0 || first != firstPerson ||
             center.distanceToSqr(lastOwner) > 16.0 * 16.0
@@ -38,12 +41,14 @@ class CursorMotion {
         }
         val from = origin
         val point = if (flight == null) {
+            travelProgress = 0.0
             if (from == null) patrol else from.lerp(patrol, CursorVisuals.ease((time - began) / 2.0))
         } else {
             val carrying = flight.returning && flight.icon > 0
-            val making = flight.task == CursorTask.MAKE || flight.task == CursorTask.SMELT || flight.task == CursorTask.RECYCLE
+            val making = CursorVisuals.making(flight)
             val arrival = flight.start + flight.travel
             val u = ((time - began) / (arrival - began).coerceAtLeast(1.0)).coerceIn(0.0, 1.0)
+            travelProgress = u
             val start = from ?: if (flight.returning) target else patrol
             val finish = if (!flight.returning) target else if (carrying) home else patrol
             val f = CursorVisuals.ease(if (carrying) u / 0.62 else u)
@@ -56,7 +61,12 @@ class CursorMotion {
                 val phase = ((time - arrival) / flight.duration.coerceAtLeast(1)).coerceIn(0.0, 1.0)
                 sin(PI * phase * phase) * 0.81
             } else 0.0
-            val at = start.lerp(finish, t).subtract(attackOffset.scale(reach))
+            // 按屏幕进度计算返程弧线。偏移随深度缩放，抵达时回到原来的停靠点。
+            val base = start.lerp(finish, t)
+            val route = if (first && carrying && !making && f > 0.0 && f < 1.0)
+                base.add(bend.scale(4 * f * (1 - f) * base.subtract(camera).dot(forward).coerceAtLeast(0.0)))
+            else base
+            val at = route.subtract(attackOffset.scale(reach))
                 .add(arc * cos(angle) * 0.6, arc * 0.8, arc * sin(angle) * 0.6)
             if (carrying && u > 0.72) {
                 val leave = CursorVisuals.ease((u - 0.72) / 0.28)

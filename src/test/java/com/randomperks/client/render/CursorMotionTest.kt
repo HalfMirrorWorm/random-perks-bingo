@@ -73,4 +73,21 @@ class CursorMotionTest {
         assertEquals(0.0, CursorVisuals.separation(0.15))
         assertTrue(CursorVisuals.separation(0.0) > CursorVisuals.separation(0.08))
     }
+
+    @Test fun `delivery arcs separate above and below the same route and reach the same dock`() {
+        val back = first.copy(returning = true, travel = 20)
+        val upper = CursorMotion()
+        val lower = CursorMotion()
+        fun sample(track: CursorMotion, time: Double, bend: Double) =
+            track.step(time, back, Vec3.ZERO, patrol, home, first.destination, Vec3.ZERO, 0.0, true,
+                Vec3.ZERO, forward, Vec3(0.0, bend, 0.0))
+        for (tick in 0..20) {
+            val a = sample(upper, tick.toDouble(), 0.15)
+            val b = sample(lower, tick.toDouble(), -0.15)
+            assertEquals(a.z, b.z, 1e-6)
+            if (tick == 6) assertTrue((a.y - b.y) / -a.z > 0.29)
+            if (tick == 13) assertTrue(a.distanceTo(home) < 1e-6 && b.distanceTo(home) < 1e-6)
+            if (tick == 20) assertTrue(a.distanceTo(patrol) < 1e-6 && b.distanceTo(patrol) < 1e-6)
+        }
+    }
 }

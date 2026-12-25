@@ -78,4 +78,44 @@ class CursorVisualsTest {
         assertEquals(Panel.NONE, CursorVisuals.panel(f, false))
         assertEquals(Panel.NONE, CursorVisuals.panel(null, true))
     }
+
+    @Test fun `long jobs fold to their output and short recipes stay open`() {
+        assertEquals(1f, CursorVisuals.detail(20.0, 20))
+        assertEquals(1f, CursorVisuals.detail(18.0, 400))
+        assertEquals(0.5f, CursorVisuals.detail(24.0, 400))
+        assertEquals(0f, CursorVisuals.detail(28.0, 400))
+        assertEquals(0f, CursorVisuals.detail(399.0, 400))
+        assertEquals(0f, CursorVisuals.inputScale(0.5f))
+        for (panel in listOf(Panel.PROCESS, Panel.FURNACE, Panel.RECIPE)) {
+            assertEquals(CursorVisuals.CARGO_X, CursorVisuals.outputX(panel, 0f))
+            assertTrue(CursorVisuals.outputX(panel, 0.5f) < CursorVisuals.outputX(panel, 1f))
+        }
+        // 交付物品放大到 15 单位宽时，也要与指针保持间距。
+        assertTrue(CursorVisuals.CARGO_X - 7.5f > 8f)
+    }
+
+    @Test fun `crossing fades a passing cursor without obscuring a working one`() {
+        val job = CursorFlight(Vec3.ZERO, 0, 1, 1L, 10, false, CursorTask.MINE)
+        fun box(i: Int, x: Double, arrived: Boolean, opacity: Double = 1.0) =
+            CursorVisuals.bounds(i, x, 0.0, 0.04, opacity, Panel.NONE, 1f, job, arrived, false)
+        val moving = box(0, 0.0, false)
+        val working = box(3, 0.0, true)
+        assertEquals(1.0, working.cover(listOf(moving, working)))
+        assertEquals(0.0, moving.cover(listOf(working, moving)))
+        assertEquals(1.0, moving.cover(listOf(box(3, 0.0, true, 0.0))))
+        assertEquals(1.0, moving.cover(listOf(box(3, 0.5, true))))
+        assertTrue(moving.cover(listOf(box(3, 0.185, true))) in 0.01..0.99)
+        assertEquals(1.0, moving.cover(listOf(box(3, 0.0, false))))
+    }
+
+    @Test fun `five working cursors cannot mask each other even when exactly aligned`() {
+        val job = CursorFlight(Vec3.ZERO, 0, 1, 1L, 10, false, CursorTask.MINE)
+        val group = List(CursorFlight.COUNT) {
+            CursorVisuals.bounds(it, 0.7, 0.0, 0.045, 1.0, Panel.NONE, 1f, job, true, false)
+        }
+        for (box in group) {
+            assertTrue(box.cover(group) >= 0.67)
+            assertEquals(box.cover(group), box.cover(group.reversed()))
+        }
+    }
 }

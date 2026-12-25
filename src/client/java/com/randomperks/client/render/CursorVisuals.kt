@@ -13,6 +13,9 @@ object CursorVisuals {
     val colors = intArrayOf(0x4EDFFF, 0xFF729F, 0xFFD04F, 0x57EA9C, 0xB397FF)
 
     enum class Panel { NONE, RECIPE, PROCESS, FURNACE }
+    fun making(flight: CursorFlight?) = flight?.task == CursorTask.MAKE ||
+        flight?.task == CursorTask.SMELT || flight?.task == CursorTask.RECYCLE
+
     fun panel(flight: CursorFlight?, own: Boolean): Panel {
         if (!own || flight == null || flight.returning) return Panel.NONE
         return when (flight.task) {
@@ -33,6 +36,66 @@ object CursorVisuals {
 
     /** 同一视线方向的工作点向各自的扇区让开；到两个指针高度之外恢复原位。 */
     fun separation(distance: Double) = 0.068 * (1 - ease((distance - 0.018) / 0.13))
+
+    const val CARGO_X = 19f
+    const val TOOL_X = 16f
+
+    /** 长任务先展示完整工序，再用八刻收起原料。短合成保持原样。 */
+    fun detail(elapsed: Double, duration: Int): Float =
+        if (duration < 60) 1f else (1.0 - ease((elapsed - 20) / 8)).toFloat()
+
+    fun outputX(panel: Panel, detail: Float): Float =
+        CARGO_X + ((if (panel == Panel.RECIPE) 46f else 38f) - CARGO_X) * detail
+
+    /** 原料先淡出，防止移动中的成品与原料重叠。 */
+    fun inputScale(detail: Float) = ease((detail - 0.60) / 0.40).toFloat()
+
+    /** 位置和边界统一按半个视口高度计。只调整可见度，不改变交互位置。 */
+    class Bounds(
+        val index: Int, val left: Double, val right: Double, val bottom: Double, val top: Double,
+        val rank: Int, val opacity: Double
+    ) {
+        fun cover(others: List<Bounds>): Double {
+            var factor = 1.0
+            for (other in others) {
+                if (other.rank < rank || other.rank == rank && other.index >= index) continue
+                val gapX = maxOf(other.left - right, left - other.right)
+                val gapY = maxOf(other.bottom - top, bottom - other.top)
+                val gap = maxOf(gapX, gapY)
+                if (gap >= 0.034) continue
+                val weight = (1.0 - ease((gap + 0.025) / 0.059)) * other.opacity
+                // 两只都已到达目标时仍要看见各自的动作，经过的指针才完全让开。
+                val floor = if (rank >= 3 && rank == other.rank) 0.68 else 0.0
+                factor = minOf(factor, 1.0 - weight * (1.0 - floor))
+            }
+            return factor
+        }
+    }
+
+    fun bounds(index: Int, x: Double, y: Double, height: Double, opacity: Double, panel: Panel,
+               detail: Float, flight: CursorFlight?, arrived: Boolean, delivering: Boolean): Bounds {
+        val carrying = flight?.returning == true && flight.icon > 0
+        val rank = when {
+            panel != Panel.NONE -> 5
+            delivering -> 4
+            flight == null -> 0
+            flight.returning -> if (carrying) 2 else 0
+            arrived -> 3
+            else -> 1
+        }
+        val unit = 2 * height / HEIGHT
+        val extent = when {
+            panel != Panel.NONE -> outputX(panel, detail) + 9f
+            carrying -> CARGO_X + 8f
+            flight != null && flight.icon > 0 -> TOOL_X + 7f
+            else -> 8f
+        } * unit
+        val edge = 8 * unit
+        val half = (if (panel == Panel.RECIPE) 8 + 4 * detail else 8f) * unit
+        return Bounds(index, x - if (side(index) > 0) edge else extent,
+            x + if (side(index) > 0) extent else edge, y - maxOf(14 * unit, half + 4 * unit),
+            y + maxOf(10 * unit, half), rank, opacity)
+    }
 
     fun side(index: Int) = if (index % 2 == 0) 1 else -1
     fun row(index: Int) = (2 - index) * 0.145
