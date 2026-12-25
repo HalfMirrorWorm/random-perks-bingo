@@ -6,6 +6,8 @@ import com.mojang.math.Axis
 import com.randomperks.game.cursor.CursorFlight
 import com.randomperks.game.cursor.CursorTask
 import com.randomperks.game.cursor.CursorPatrol
+import net.minecraft.world.entity.player.Player
+import java.util.WeakHashMap
 import com.randomperks.game.cursor.CursorService
 import net.fabricmc.fabric.api.client.rendering.v1.RenderStateDataKey
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelExtractionContext
@@ -33,8 +35,9 @@ object CursorRenderer {
     private class Dot(val pose: PoseStack, val opacity: Float)
     private class Pointer(
         val pose: PoseStack, val index: Int, val alpha: Int, val trail: List<Dot>,
-        val models: List<Model>, val light: Int, val panel: Panel, val progress: Float, val mining: Boolean
+        val models: List<Model>, val light: Int, val panel: Panel, val progress: Float, val mining: Boolean, val delivery: Float
     )
+    private val tracks = WeakHashMap<Player, Array<CursorMotion>>()
     private val visible = RenderStateDataKey.create<List<Pointer>>()
 
     fun register() {
@@ -58,6 +61,7 @@ object CursorRenderer {
         val client = Minecraft.getInstance()
         val camera = context.levelState().cameraRenderState
         if (client.gui.hud.isHidden || camera.isPanoramicMode || camera.isFirstPerson && client.player?.isScoping == true) {
+            tracks.clear()
             context.levelState().setData(visible, emptyList())
             return
         }
@@ -76,13 +80,38 @@ object CursorRenderer {
         }
         fun visibility(v: Vector3f) = CursorVisuals.visibility(v.x.toDouble(), v.y.toDouble(), -v.z.toDouble(),
             fx, fy, camera.isFirstPerson)
+        val forward = local(0.0, 0.0, -1.0)
         for (owner in level.players()) {
-            val flights = CursorService.view(owner) ?: continue
-            if (!owner.isAlive || owner.isSpectator || owner.isInvisible) continue
+            val flights = CursorService.view(owner)
+            if (flights == null || !owner.isAlive || owner.isSpectator || owner.isInvisible) {
+                tracks.remove(owner)
+                continue
+            }
+            val motion = tracks.getOrPut(owner) { Array(CursorFlight.COUNT) { CursorMotion() } }
             val center = owner.getPosition(partial)
             val own = client.player === owner
             val first = own && camera.isFirstPerson && client.cameraEntity === owner
             val light = LightCoordsUtil.getLightCoords(level, owner.blockPosition())
+            // 只对本人正在处理的方块做屏幕间距修正，保留实际目标的深度和遮挡。
+            val jobs = if (own) flights.map { job ->
+                if (job == null || job.returning || (job.task != CursorTask.MINE && job.task != CursorTask.GATHER)) null
+                else view(job.destination.add(0.0, 0.58, 0.0)).takeIf { it.z < -0.12f }
+            } else emptyList()
+            fun separate(i: Int, pos: Vec3): Vec3 {
+                val here = jobs.getOrNull(i) ?: return pos
+                var shift = 0.0
+                for (j in jobs.indices) {
+                    if (j == i) continue
+                    val other = jobs[j] ?: continue
+                    val x = here.x / here.z - other.x / other.z
+                    val y = here.y / here.z - other.y / other.z
+                    shift = maxOf(shift, CursorVisuals.separation(kotlin.math.hypot(x.toDouble(), y.toDouble()) * fy))
+                }
+                if (shift == 0.0) return pos
+                val sector = 2 * PI * i / CursorFlight.COUNT
+                val radius = shift * -here.z / fy
+                return pos.add(local(cos(sector) * radius, sin(sector) * radius, 0.0))
+            }
             for ((i, flight) in flights.withIndex()) {
                 val angle = i * 2 * PI / CursorFlight.COUNT + time * 0.025
                 val side = CursorVisuals.side(i)
@@ -102,7 +131,8 @@ object CursorRenderer {
                 // 同时攻击同一目标时按槽位从不同方向出击，避免武器叠在一起。
                 val attackOffset = if (target != null && fighting) {
                     val a = 2 * PI * i / CursorFlight.COUNT + 0.24 * sin(time * 0.12)
-                    local(cos(a) * (target.bbWidth * 0.5 + 0.45), sin(a) * 0.55, 0.24)
+                    val reach = maxOf(0.55, -view(target.getPosition(partial)).z * 0.06 / fy)
+                    local(cos(a) * maxOf(target.bbWidth * 0.5 + 0.45, reach), sin(a) * reach, 0.24)
                 } else Vec3.ZERO
                 val to = when {
                     flight == null || target === owner -> home
@@ -110,33 +140,17 @@ object CursorRenderer {
                         .add(0.0, target.bbHeight * 0.64, 0.0)
                     target != null -> target.getPosition(partial).add(0.0, target.bbHeight + 0.22, 0.0)
                     making -> home
-                    else -> flight.destination.add(0.0, 0.58, 0.0)
+                    else -> separate(i, flight.destination.add(0.0, 0.58, 0.0))
                 }
-                fun point(t: Double): Vec3 {
-                    val patrol = center.add(CursorPatrol.offset(i, t))
-                    if (flight == null) return patrol
-                    val u = ((t - flight.start) / flight.travel).coerceIn(0.0, 1.0)
-                    val f = when {
-                        carrying -> 1 - (u * 1.6).coerceAtMost(1.0)
-                        flight.returning -> 1 - u
-                        else -> u
-                    }
-                    val strike = if (!flight.returning && fighting && u >= 1) {
-                        val action = ((t - flight.start - flight.travel) / flight.duration.coerceAtLeast(1)).coerceIn(0.0, 1.0)
-                        sin(PI * action * action) * 0.81
-                    } else 0.0
-                    val origin = if (carrying) home.lerp(patrol, CursorVisuals.ease((u - 0.68) / 0.32)) else patrol
-                    val arc = if (making) 0.0 else sin(PI * f)
-                    return origin.lerp(to, CursorVisuals.ease(f)).subtract(attackOffset.scale(strike))
-                        .add(arc * cos(angle), arc * 1.05, arc * sin(angle))
-                }
-
-                val at = point(time)
+                val path = motion[i]
+                val at = path.step(time, flight, center, center.add(CursorPatrol.offset(i, time)), home, to,
+                    attackOffset, angle, first, camera.pos, forward)
                 val v = view(at)
                 val alpha = visibility(v)
                 if (alpha <= 0.01 || at.distanceToSqr(camera.pos) > 64.0 * 64.0) continue
                 val arrived = flight != null && time >= flight.start + flight.travel
-                val display = if (arrived) panel else Panel.NONE
+                val display = if (arrived && at.distanceToSqr(home) < 0.01) panel else Panel.NONE
+                val delivered = if (own && carrying) CursorVisuals.delivery((time - flight.start) / flight.travel) else 0f
                 val mining = own && arrived && !flight.returning && flight.duration >= 12 &&
                     (flight.task == CursorTask.MINE || flight.task == CursorTask.GATHER)
                 val progress = if ((display != Panel.NONE || mining) && flight != null)
@@ -155,13 +169,16 @@ object CursorRenderer {
                 val moving = flight == null || time - flight.start in 0.0..flight.travel.toDouble()
                 val trail = if (moving && own && !making) buildList {
                     for (k in 1..4) {
-                        val t = time - k * 0.36
-                        if (flight != null && t < flight.start) break
-                        val prev = point(t)
+                        val prev = path.past(k * 0.36) ?: break
                         val pv = view(prev)
                         val fade = visibility(pv)
-                        if (fade <= 0.01 || prev.distanceToSqr(at) > 12.0) break
-                        add(Dot(poseAt(prev, -pv.z.toDouble()), fade.toFloat()))
+                        if (fade <= 0.01) break
+                        val dx = pv.x / pv.z - v.x / v.z
+                        val dy = pv.y / pv.z - v.y / v.z
+                        val length = kotlin.math.hypot(dx.toDouble(), dy.toDouble()) * fy
+                        if (length > 0.30) break
+                        val strength = CursorVisuals.ease(length / 0.028) * (1 - CursorVisuals.ease((length - 0.17) / 0.13))
+                        if (strength > 0.01) add(Dot(poseAt(prev, -pv.z.toDouble()), (fade * strength).toFloat()))
                     }
                 } else emptyList()
                 val models = mutableListOf<Model>()
@@ -185,7 +202,7 @@ object CursorRenderer {
                     val inputs = if (flight.grid.isEmpty()) listOf(flight.icon) else flight.grid
                     for ((slot, id) in inputs.withIndex()) {
                         if (id <= 0) continue
-                        val enter = CursorVisuals.ease(progress * 6.0 - slot * 0.13).toFloat()
+                        val enter = CursorVisuals.ingredientEntry(time - flight.start - flight.travel, slot)
                         val x = if (grid) 20f + (slot % 3 - 1) * 7f * side else 16f
                         val y = if (grid) (1 - slot / 3) * 7f else 0f
                         model(id, side * x, y, (if (grid) 6f else 10f) * enter)
@@ -198,10 +215,10 @@ object CursorRenderer {
                         else -> (sin(time * 0.60) * 24).toFloat()
                     }
                     val icon = if (mining && flight.icon == 0) flight.product else flight.icon
-                    model(icon, side * 13f, -2f, if (carrying) 13f else 10f, if (flight.icon == 0) 0f else tilt)
+                    model(icon, side * 13f, -2f, if (carrying) 13f + delivered * 2f else 10f, if (flight.icon == 0) 0f else tilt)
                 }
                 pointers.add(Pointer(pose, i, (255 * alpha * if (own) 1.0 else 0.79).toInt(), trail,
-                    models, if (docked) LightCoordsUtil.FULL_BRIGHT else light, display, progress, mining))
+                    models, if (docked) LightCoordsUtil.FULL_BRIGHT else light, display, progress, mining, delivered))
             }
         }
         context.levelState().setData(visible, pointers)
@@ -226,7 +243,23 @@ object CursorRenderer {
             bar(-8f, 8f, -0.04f, 0x111827)
             if (p.progress > 0f) bar(-8f, -8f + 16 * p.progress, 0f, color)
         }
+        if (p.delivery > 0f) drawDelivery(buffer, p.pose, p.index, p.delivery, p.alpha)
         CursorSprite.draw(buffer, p.pose, p.index, p.alpha)
+    }
+
+    private fun drawDelivery(buffer: VertexConsumer, pose: PoseStack, index: Int, pulse: Float, alpha: Int) {
+        val side = CursorVisuals.side(index)
+        fun glint(x: Float, y: Float, rgb: Int, r: Float) {
+            fun v(dx: Float, dy: Float) {
+                buffer.addVertex(pose.last(), side * (x + dx * r * pulse), y + dy * r * pulse, 0f)
+                    .setColor(((alpha * pulse).toInt() shl 24) or rgb)
+            }
+            v(-1f, -0.22f); v(1f, -0.22f); v(1f, 0.22f); v(-1f, 0.22f)
+            v(-0.22f, -1f); v(0.22f, -1f); v(0.22f, 1f); v(-0.22f, 1f)
+        }
+        glint(20f, 5f, 0xFFFFFF, 2.4f)
+        glint(9f, 8f, CursorVisuals.colors[index], 1.7f)
+        glint(19f, -10f, CursorVisuals.colors[index], 1.5f)
     }
 
     private fun drawPanel(buffer: VertexConsumer, pose: PoseStack, index: Int, panel: Panel, progress: Float, alpha: Int) {

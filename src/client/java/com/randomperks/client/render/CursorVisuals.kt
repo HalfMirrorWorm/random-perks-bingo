@@ -23,6 +23,17 @@ object CursorVisuals {
         }
     }
 
+    /** 不依赖总加工时长，长时间烧炼也会在开头几刻显示原料。 */
+    fun ingredientEntry(elapsed: Double, slot: Int) = ease((elapsed - 0.25 * slot) / 2.5).toFloat()
+
+    fun delivery(u: Double): Float {
+        val pulse = 1.0 - abs(u - 0.64) / 0.27
+        return ease(pulse).toFloat()
+    }
+
+    /** 同一视线方向的工作点向各自的扇区让开；到两个指针高度之外恢复原位。 */
+    fun separation(distance: Double) = 0.068 * (1 - ease((distance - 0.018) / 0.13))
+
     fun side(index: Int) = if (index % 2 == 0) 1 else -1
     fun row(index: Int) = (2 - index) * 0.145
     fun ease(t: Double): Double {
