@@ -24,7 +24,11 @@ import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.ItemStackTemplate
 import net.minecraft.world.item.Items
 import net.minecraft.world.item.crafting.*
+import net.minecraft.world.item.trading.ItemCost
+import net.minecraft.world.item.trading.MerchantOffer
+import net.minecraft.world.level.saveddata.maps.MapId
 import net.minecraft.world.level.block.Blocks
+import java.util.Optional
 import net.minecraft.world.level.block.CropBlock
 import net.minecraft.world.phys.Vec3
 import java.time.Instant
@@ -587,5 +591,90 @@ class CursorTest {
         assertEquals(mapOf(Items.COPPER_BLOCK.weathering().weathered() to 1), plan(start, almost).single().fees)
         assertNull(job.make!!.prepare(listOf(ItemStack(Items.COPPER_BLOCK.weathering().unaffected(), 2)), 0, goals, null, job.inputs))
         assertTrue(planner.assign(listOf(almost), 0, mapOf(Items.COPPER_BLOCK.weathering().unaffected() to 1), emptyList(), emptyList(), 5).isEmpty())
+    }
+
+    private fun offer(map: ItemStack, price: Int = 8) =
+        MerchantOffer(ItemCost(Items.EMERALD, price), Optional.of(ItemCost(Items.COMPASS)), map, 3, 5, 0.05f)
+
+    @Test fun `cartographer trade uses exact price and preserves real map data and protected items`() {
+        val item = Items.DESERT_VILLAGE_MAP
+        val map = ItemStack(item).apply { set(DataComponents.MAP_ID, MapId(71)) }
+        val trade = offer(map)
+        val price = mapOf(Items.EMERALD to 8, Items.COMPASS to 1)
+        val inv = listOf(ItemStack(Items.EMERALD, 6), ItemStack(Items.EMERALD, 4), ItemStack(Items.COMPASS))
+        val next = assertNotNull(CursorCartography.prepare(inv, mapOf(Items.EMERALD to 2), trade, item, price))
+        assertEquals(2, next[0].count)
+        assertEquals(MapId(71), next.single { it.item === item }.get(DataComponents.MAP_ID))
+        assertTrue(next.none { it.item === Items.COMPASS })
+        assertEquals(6, inv[0].count)
+        assertEquals(0, trade.uses)
+        assertNull(CursorCartography.prepare(inv, mapOf(Items.EMERALD to 3), trade, item, price))
+        assertNull(CursorCartography.prepare(inv, mapOf(Items.COMPASS to 1), trade, item, price))
+        inv.last().set(DataComponents.CUSTOM_NAME, Component.literal("收藏"))
+        assertNull(CursorCartography.prepare(inv, emptyMap(), trade, item, price))
+    }
+
+    @Test fun `invalid sold out changed price and full inventory never settle a trade`() {
+        val item = Items.SWAMP_HUT_MAP
+        val map = ItemStack(item).apply { set(DataComponents.MAP_ID, MapId(7)) }
+        val trade = offer(map)
+        val quote = assertNotNull(CursorCartography.price(trade, item))
+        val inv = listOf(ItemStack(Items.EMERALD, 12), ItemStack(Items.COMPASS, 3))
+        assertNull(CursorCartography.prepare(inv, emptyMap(), trade, item, quote))
+        assertNull(CursorCartography.price(offer(ItemStack(item)), item))
+        assertNull(CursorCartography.price(trade, Items.PLAINS_VILLAGE_MAP))
+        assertNull(CursorCartography.price(offer(ItemStack(Items.APPLE)), Items.APPLE))
+        trade.addToSpecialPriceDiff(1)
+        assertNull(CursorCartography.prepare(inv + ItemStack.EMPTY, emptyMap(), trade, item, quote))
+        trade.resetSpecialPriceDiff()
+        trade.setToOutOfStock()
+        assertNull(CursorCartography.price(trade, item))
+        assertEquals(listOf(12, 3), inv.map { it.count })
+    }
+
+    @Test fun `an affordable map justifies a compass but missing or reserved emeralds do not`() {
+        val compass = ShapelessRecipe(Recipe.CommonInfo(true),
+            CraftingRecipe.CraftingBookInfo(CraftingBookCategory.MISC, ""), ItemStackTemplate(Items.COMPASS),
+            List(4) { Ingredient.of(Items.IRON_INGOT) } + Ingredient.of(Items.REDSTONE))
+        val planner = CursorPlanner(CursorRecipes(sequenceOf(compass)))
+        val fee = mapOf(Items.EMERALD to 8, Items.COMPASS to 1)
+        val offer = Supply(Items.SWAMP_HUT_MAP, 1, 150, spend = fee)
+        val inv = listOf(ItemStack(Items.IRON_INGOT, 4), ItemStack(Items.REDSTONE), ItemStack(Items.EMERALD, 8))
+        val goals = mapOf(Items.SWAMP_HUT_MAP to 1)
+        assertSame(Items.COMPASS, planner.assign(inv, 0, goals, listOf(offer), emptyList(), 5).single().item)
+        assertTrue(planner.assign(inv, 0, goals + (Items.EMERALD to 1), listOf(offer), emptyList(), 5).isEmpty())
+        assertTrue(planner.assign(inv.dropLast(1), 0, goals, listOf(offer), emptyList(), 5).isEmpty())
+        assertTrue(planner.assign(inv, 0, goals, emptyList(), emptyList(), 5).isEmpty())
+        val loose = Supply(Items.SWAMP_HUT_MAP, 2, -60, pickup = true)
+        val free = planner.assign(inv + ItemStack(Items.COMPASS), 0, goals, listOf(offer, loose), emptyList(), 5)
+        assertEquals(loose, free.single().supply)
+        assertTrue(free.single().fees.isEmpty())
+    }
+
+    @Test fun `silk routes include only eligible block products`() {
+        for (block in listOf(Blocks.DIAMOND_ORE, Blocks.IRON_ORE, Blocks.PODZOL, Blocks.TURTLE_EGG,
+            Blocks.BROWN_MUSHROOM_BLOCK, Blocks.MUSHROOM_STEM)) {
+            assertTrue(CursorSurvey.silkProduct(block.defaultBlockState()))
+        }
+        assertNull(CursorSurvey.resource(Blocks.TURTLE_EGG.defaultBlockState()))
+        assertFalse(CursorSurvey.silkProduct(Blocks.CHEST.defaultBlockState()))
+    }
+
+    @Test fun `gravel retries share a single supply leave reserves and never drop overflowing flint`() {
+        val gravel = listOf(ItemStack(Items.GRAVEL, 2), ItemStack.EMPTY)
+        assertNull(CursorGravel.exchange(gravel.take(1), emptyMap()))
+        assertNull(CursorGravel.exchange(gravel, mapOf(Items.GRAVEL to 2)))
+        val next = assertNotNull(CursorGravel.exchange(gravel, mapOf(Items.GRAVEL to 1)))
+        assertEquals(1, next[0].count)
+        assertSame(Items.FLINT, next[1].item)
+        assertEquals(2, gravel[0].count)
+        val sift = Supply(Items.FLINT, 1, -12, spend = mapOf(Items.GRAVEL to 1))
+        val planner = CursorPlanner(CursorRecipes(emptySequence()))
+        val goal = mapOf(Items.FLINT to 2)
+        assertEquals(1, planner.assign(gravel, 0, goal, listOf(sift), emptyList(), 5).size)
+        val fromDrop = listOf(sift, Supply(Items.GRAVEL, 2, 1, pickup = true))
+        assertSame(Items.GRAVEL, planner.assign(emptyList(), 0, goal, fromDrop, emptyList(), 5).single().item)
+        gravel[0].set(DataComponents.CUSTOM_NAME, Component.literal("保留"))
+        assertNull(CursorGravel.exchange(gravel, emptyMap()))
     }
 }

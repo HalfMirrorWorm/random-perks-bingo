@@ -67,7 +67,7 @@ internal class CursorPlanner(private val recipes: CursorRecipes) {
                 stock.promise(item, -1)
                 return stock
             }
-            val src = source(item, stock)
+            val src = source(item, stock)?.takeIf { item === goal || item !in CursorCartography.maps }
             if (src != null) {
                 val work = Work(goal, item, src, fees = src.spend)
                 stock.book(work)
@@ -75,10 +75,17 @@ internal class CursorPlanner(private val recipes: CursorRecipes) {
                 stock.jobs.add(work)
                 return stock
             }
-            // 工序所需的空桶或粉末要先做出来，再根据真实库存和现场条件决定下一步。
-            val prerequisite = if (item === goal && item !== Items.BUCKET && supplies[item]?.any {
+            // 先取得工序真正需要的材料，再根据下一轮的库存与现场条件决定后续动作。
+            val prerequisite = when {
+                item === Items.FLINT -> Items.GRAVEL
+                item === goal && item in CursorCartography.maps && supplies[item]?.any {
+                    it.key !in stock.taken && (it.spend[Items.EMERALD] ?: Int.MAX_VALUE) <= (stock.hand[Items.EMERALD] ?: 0)
+                } == true -> Items.COMPASS
+                item === goal && item !== Items.BUCKET && supplies[item]?.any {
                     it.spend[Items.BUCKET] == 1
-                } == true) Items.BUCKET else CursorConcrete.colors[item]
+                } == true -> Items.BUCKET
+                else -> CursorConcrete.colors[item]
+            }
             if (prerequisite != null && supplies[item]?.any {
                     it.key !in stock.taken && it.spend[prerequisite] == 1
                 } == true && path.size < 5) {

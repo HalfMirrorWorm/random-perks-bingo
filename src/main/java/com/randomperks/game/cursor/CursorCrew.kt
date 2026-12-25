@@ -121,12 +121,15 @@ internal class CursorCrew(val level: ServerLevel, val cardId: UUID, recipes: Cur
                 target.site?.let { CursorSurvey.accessible(p, it.pos) && it.matches(level.getBlockState(it.pos)) } != false
             val elapsed = now - job.flight.start - job.flight.travel
             val brushing = target.site?.use == Use.BRUSH
+            val sifting = target.recycled === Items.GRAVEL
             if (valid && now < job.end) {
                 if (elapsed >= 0 && elapsed % 2 == 0L) cracks(p, i, job, false)
-                if (!brushing || elapsed < 0 || elapsed % 10 != 0L) continue
+                val brushTick = brushing && elapsed >= 0 && elapsed % 10 == 0L
+                val siftTick = sifting && elapsed > 0 && elapsed % CursorGravel.INTERVAL == 0L
+                if (!brushTick && !siftTick) continue
             }
             val icon = if (valid && (!brushing || now < job.end)) perform(p, board, job) else null
-            if (valid && brushing && icon == null && now < job.end) continue
+            if (valid && now < job.end && (brushing && icon == null || sifting && icon === Items.GRAVEL)) continue
             cracks(p, i, job, true)
             if (icon == null) work?.supply?.let { denied[it.key] = now + 60 }
             else if (work != null && !work.spare && count(p, work.goal) >= board.goals.getValue(work.goal)) {
@@ -306,6 +309,8 @@ internal class CursorCrew(val level: ServerLevel, val cardId: UUID, recipes: Cur
         if (work.fees.any { (item, n) -> count(p, item) < n + (board.goals[item] ?: 0) }) return null
         when (val e = target.entity) {
             is ItemEntity -> return if (e.item.item === work.item && CursorActions.pickup(p, e)) work.item else null
+            is net.minecraft.world.entity.npc.villager.Villager ->
+                return if (CursorCartography.buy(p, e, board, work)) work.item else null
             is Mob -> {
                 val before = count(p, work.item)
                 return CursorActions.collectNew(p, e.position()) {
@@ -314,6 +319,7 @@ internal class CursorCrew(val level: ServerLevel, val cardId: UUID, recipes: Cur
             }
         }
         target.recycled?.let { item ->
+            if (item === Items.GRAVEL && work.item === Items.FLINT) return CursorGravel.sift(p, reserve)
             if (!CursorOffers.recycle(p, item, work.item, reserve)) return null
             return work.item
         }

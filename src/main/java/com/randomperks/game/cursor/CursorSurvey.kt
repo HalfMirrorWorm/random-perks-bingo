@@ -132,29 +132,30 @@ internal class CursorSurvey {
             val block = state.block
             val drop = resource(state)
             val normal = drop?.let { tool(tools, state, it, equivalent) }
-            val silk = if ((fine || tools.any { MiningProducts.silk(it) }) &&
-                (block.asItem() !== drop && drop != null && state.requiresCorrectToolForDrops() ||
-                    state.`is`(BlockTags.LEAVES) || block === Blocks.CLAY || block === Blocks.GRASS_BLOCK ||
-                    block === Blocks.MELON || block === Blocks.VINE || block === Blocks.GLOWSTONE ||
-                    block === Blocks.PODZOL || block === Blocks.MYCELIUM ||
-                    block === Blocks.BROWN_MUSHROOM_BLOCK || block === Blocks.RED_MUSHROOM_BLOCK ||
-                    block === Blocks.MUSHROOM_STEM)) {
+            val precise = silkProduct(state, drop)
+            val silk = if (precise && (fine || tools.any { MiningProducts.silk(it) })) {
                 tool(tools.filter { MiningProducts.silk(it) || fine && it.has(net.minecraft.core.component.DataComponents.TOOL) },
                     state, block.asItem(), equivalent)
             } else null
             positions.removeIf { pos -> !level.hasChunk(pos.x shr 4, pos.z shr 4) ||
                 level.getBlockState(pos) !== state || pos.distToCenterSqr(player.position()) > RANGE_SQR ||
                 state.`is`(BlockTags.LOGS) && pos !in stripped && !CursorTrees.natural(level, pos, state) }
-            if (drop != null && normal == null && state.requiresCorrectToolForDrops() &&
-                positions.any { it !in ignored && accessible(player, it) }) {
+            val needNormal = drop != null && normal == null && state.requiresCorrectToolForDrops()
+            val needSilk = fine && precise && silk == null
+            if ((needNormal || needSilk) && positions.any { it !in ignored && accessible(player, it) }) {
                 val required = when {
                     block === Blocks.SNOW || block === Blocks.SNOW_BLOCK -> Items.WOODEN_SHOVEL
+                    !state.requiresCorrectToolForDrops() -> when (block) {
+                        Blocks.PODZOL, Blocks.GRASS_BLOCK, Blocks.CLAY, Blocks.MYCELIUM -> Items.WOODEN_SHOVEL
+                        else -> Items.WOODEN_AXE
+                    }
                     woodPick.isCorrectToolForDrops(state) -> Items.WOODEN_PICKAXE
                     stonePick.isCorrectToolForDrops(state) -> Items.STONE_PICKAXE
                     ironPick.isCorrectToolForDrops(state) -> Items.IRON_PICKAXE
                     else -> null
                 }
-                if (required != null) {
+                if (needSilk && required != null) missingTools[block.asItem()] = required
+                if (needNormal && required != null) {
                     missingTools[drop] = required
                     if (smelt) {
                         val product = products.getOrPut(drop) { MiningProducts.product(level, drop) ?: Items.AIR }
@@ -304,7 +305,17 @@ internal class CursorSurvey {
         internal fun decaying(state: BlockState) = state.block is net.minecraft.world.level.block.LeavesBlock &&
             !state.getValue(BlockStateProperties.PERSISTENT) && state.getValue(BlockStateProperties.DISTANCE) == 7
 
-        private val interactive by lazy { setOf(Blocks.SHORT_GRASS, Blocks.TALL_GRASS, Blocks.FERN, Blocks.LARGE_FERN,
+        internal fun silkProduct(state: BlockState, drop: Item? = resource(state)): Boolean {
+            val block = state.block
+            return block.asItem() !== drop && drop != null && state.requiresCorrectToolForDrops() ||
+                state.`is`(BlockTags.LEAVES) || block === Blocks.CLAY || block === Blocks.GRASS_BLOCK ||
+                block === Blocks.MELON || block === Blocks.VINE || block === Blocks.GLOWSTONE ||
+                block === Blocks.PODZOL || block === Blocks.MYCELIUM || block === Blocks.TURTLE_EGG ||
+                block === Blocks.BROWN_MUSHROOM_BLOCK || block === Blocks.RED_MUSHROOM_BLOCK ||
+                block === Blocks.MUSHROOM_STEM
+        }
+
+        private val interactive by lazy { setOf(Blocks.TURTLE_EGG, Blocks.SHORT_GRASS, Blocks.TALL_GRASS, Blocks.FERN, Blocks.LARGE_FERN,
             Blocks.SEAGRASS, Blocks.TALL_SEAGRASS, Blocks.GLOW_LICHEN, Blocks.NETHER_SPROUTS, Blocks.SWEET_BERRY_BUSH,
             Blocks.CAVE_VINES, Blocks.CAVE_VINES_PLANT, Blocks.POWDER_SNOW, Blocks.MUSHROOM_STEM) }
         fun relevant(state: BlockState) = state.block in interactive || resource(state) != null || state.`is`(BlockTags.LEAVES) ||

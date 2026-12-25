@@ -57,6 +57,11 @@ internal class CursorOffers(
                     add(goal, site.pos, target)
             } else add(item, site.pos, target, if (site.use == Use.TILL || site.use == Use.PLANT) 100 else 0, spend = spend)
         }
+        // 只在配方确实需要燧石时重试。每位玩家的鼠标共用一个筛砾任务，先用已有沙砾。
+        if (inventory.any { it.item === Items.GRAVEL } || targets.keys.any { it.item === Items.GRAVEL }) {
+            add(Items.FLINT, player.uuid, Target(CursorTask.RECYCLE, Items.GRAVEL, CursorGravel.DURATION, recycled = Items.GRAVEL),
+                extra = -CursorGravel.DURATION - CursorGravel.INTERVAL, spend = mapOf(Items.GRAVEL to 1))
+        }
         // 一次只借用一个已加载的水源。没有水源或可用工具时，不预先消耗砂砾、沙子和染料。
         val waterSite = targets.values.mapNotNull { it.site }.filter { it.use == Use.WATER }
             .minByOrNull { it.pos.distToCenterSqr(player.position()) }
@@ -68,8 +73,16 @@ internal class CursorOffers(
                 add(product, site.pos, Target(CursorTask.USE, pick.item, site.ticks, site), spend = mapOf(powder to 1))
             }
         }
+        val seekMap = board.goals.keys.any { it in CursorCartography.maps } &&
+            inventory.any { it.item === Items.EMERALD && it.componentsPatch.isEmpty }
         for (mob in mobs) {
             if (mob.id in engaged || !CursorActions.reachable(player, mob) || !player.hasLineOfSight(mob)) continue
+            if (seekMap && mob is net.minecraft.world.entity.npc.villager.Villager) {
+                for ((map, fee) in CursorCartography.offers(player, mob, board))
+                    add(map, mob.uuid, Target(CursorTask.USE, Items.EMERALD, 12, entity = mob),
+                        100 + fee.getValue(Items.EMERALD) * 32, spend = fee)
+                continue
+            }
             for ((item, using) in CursorActions.products(mob, tools, growth)) {
                 if (using === Items.AIR) {
                     if (!mob.isBaby) add(item, mob.uuid, Target(CursorTask.HUNT, weapon.item, 6, entity = mob), 80)
