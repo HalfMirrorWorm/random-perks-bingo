@@ -154,7 +154,9 @@ internal object PerkStatus {
             "artisan_long_arms", "artisan_big_backpack", "delver_night_vision", "delver_haste", "swift_deep_breath",
             "seeker_village_hero", "swift_omnimovement", "delver_mining", "hunter_roly_poly" -> text("active")
             com.randomperks.game.cursor.CursorService.ID ->
-                text("cursors", com.randomperks.game.cursor.CursorService.busy(player))
+                com.randomperks.game.cursor.CursorService.counts(player)?.let { (active, patrol) ->
+                    text("cursors", active, patrol)
+                } ?: text("wait")
             FlyingCatService.PERK_ID -> text("wait")
             DragonTamerService.PERK_ID -> text("mount",
                 clock((state.cooldowns[DragonTamerService.MOUNT_COOLDOWN_KEY] ?: 0L) - now), clock((state.cooldowns[id] ?: 0L) - now))

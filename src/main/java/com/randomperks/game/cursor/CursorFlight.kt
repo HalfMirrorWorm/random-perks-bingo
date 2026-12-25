@@ -6,7 +6,7 @@ import net.minecraft.world.phys.Vec3
 
 enum class CursorTask { MINE, FIGHT, MAKE, SMELT, GATHER, PICKUP, HUNT, USE, RECYCLE }
 
-/** 固定五个外观槽。只有任务变更才同步，不发送背包、棋盘或每帧坐标。 */
+/** 固定五个外观槽。null 表示按 CursorPatrol 路线巡查，只有改派任务时才同步。 */
 data class CursorFlight(
     val destination: Vec3,
     val entity: Int,

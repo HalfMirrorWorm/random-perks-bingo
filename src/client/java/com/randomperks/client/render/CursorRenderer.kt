@@ -5,6 +5,7 @@ import com.mojang.blaze3d.vertex.VertexConsumer
 import com.mojang.math.Axis
 import com.randomperks.game.cursor.CursorFlight
 import com.randomperks.game.cursor.CursorTask
+import com.randomperks.game.cursor.CursorPatrol
 import com.randomperks.game.cursor.CursorService
 import net.fabricmc.fabric.api.client.rendering.v1.RenderStateDataKey
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelExtractionContext
@@ -96,7 +97,8 @@ object CursorRenderer {
                     else -> flight.destination.add(0.0, 0.58, 0.0)
                 }
                 fun point(t: Double): Vec3 {
-                    if (flight == null) return home
+                    val patrol = center.add(CursorPatrol.offset(i, t))
+                    if (flight == null) return patrol
                     val u = ((t - flight.start) / flight.travel).coerceIn(0.0, 1.0)
                     val f = if (carrying) 1 - (u * 1.6).coerceAtMost(1.0) else if (flight.returning) 1 - u else u
                     val arc = if (making) 0.0 else sin(PI * f)
@@ -104,7 +106,11 @@ object CursorRenderer {
                         val action = ((t - flight.start - flight.travel) / flight.duration.coerceAtLeast(1)).coerceIn(0.0, 1.0)
                         sin(PI * action * action) * 0.64
                     } else 0.0
-                    return home.lerp(to, f * f * (3 - 2 * f))
+                    val origin = if (carrying) {
+                        val exit = ((u - 0.68) / 0.32).coerceIn(0.0, 1.0)
+                        home.lerp(patrol, exit * exit * (3 - 2 * exit))
+                    } else patrol
+                    return origin.lerp(to, f * f * (3 - 2 * f))
                         .add(-strike * cos(angle * 3), 0.0, -strike * sin(angle * 3))
                         .add(arc * cos(angle), arc * 1.25 + f * sin(t * 0.65) * 0.08, arc * sin(angle))
                 }
@@ -119,7 +125,7 @@ object CursorRenderer {
                 }
                 val pose = poseAt(at)
                 if (!crafting) pose.rotateDegrees(Axis.ZP, (sin(time * 0.08 + i) * 10).toFloat())
-                val moving = flight != null && time - flight.start in 0.0..flight.travel.toDouble()
+                val moving = flight == null || time - flight.start in 0.0..flight.travel.toDouble()
                 val trail = if (moving) List(5) { poseAt(point(time - (it + 1) * 0.45)) } else emptyList()
                 val icon = if (crafting && flight.product > 0) flight.product else flight?.icon ?: 0
                 val model = if (icon > 0) ItemStackRenderState().also {

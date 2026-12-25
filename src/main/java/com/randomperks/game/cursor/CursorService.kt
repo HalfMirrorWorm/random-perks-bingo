@@ -30,7 +30,10 @@ object CursorService {
     private var recipes: CursorRecipes? = null
 
     fun view(player: Player): List<CursorFlight?>? = player.getAttached(visual)
-    fun busy(player: ServerPlayer) = view(player)?.count { it != null && !it.returning } ?: 0
+    fun counts(player: ServerPlayer): Pair<Int, Int>? = view(player)?.let { flights ->
+        val patrol = flights.count { it == null }
+        (flights.size - patrol) to patrol
+    }
 
     private fun has(player: Player) = PerkSession.isEnabled() &&
         PerkStateManager.get(player.uuid)?.hasPerk(ID) == true

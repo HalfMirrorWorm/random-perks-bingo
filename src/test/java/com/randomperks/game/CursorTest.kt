@@ -46,7 +46,7 @@ class CursorTest {
         assertFalse(CursorService.blocked(a, a, true))
     }
 
-    @Test fun `five slots including idle and returning survive sync`() {
+    @Test fun `five slots including patrol and returning survive sync`() {
         val buf = RegistryFriendlyByteBuf(Unpooled.buffer(), RegistryAccess.fromRegistryOfRegistries(BuiltInRegistries.REGISTRY))
         try {
             val a = CursorFlight(Vec3(1.5, -22.0, 123456.75), 85, 128, 123L, 12, false)
@@ -278,10 +278,18 @@ class CursorTest {
         assertEquals(5, jobs.map { it.supply!!.key }.distinct().size)
     }
 
-    @Test fun `idle scans resume and brush work survives only dust level changes`() {
-        assertFalse(CursorSurvey.shouldScan(true, 10, 11))
-        assertTrue(CursorSurvey.shouldScan(true, 10, 12))
-        assertTrue(CursorSurvey.shouldScan(false, 1, 1))
+    @Test fun `five patrol routes stay in range keep moving and cover distinct sectors`() {
+        for (tick in 0..420) {
+            val offsets = List(5) { CursorPatrol.offset(it, tick.toDouble()) }
+            for ((i, pos) in offsets.withIndex()) {
+                assertTrue(pos.lengthSqr() in 4.0..CursorSurvey.RANGE_SQR)
+                assertTrue(pos.distanceTo(CursorPatrol.offset(i, tick + 1.0)) in 0.05..1.5)
+                assertTrue(offsets.take(i).all { it.distanceTo(pos) > 2.0 })
+            }
+        }
+    }
+
+    @Test fun `brush work survives only dust level changes`() {
         val sand = Blocks.SUSPICIOUS_SAND.defaultBlockState()
         val changed = sand.cycle(net.minecraft.world.level.block.state.properties.BlockStateProperties.DUSTED)
         val site = CursorSurvey.Site(net.minecraft.core.BlockPos.ZERO, sand, Items.BRUSH, 105, CursorSurvey.Use.BRUSH)
@@ -290,7 +298,7 @@ class CursorTest {
         assertFalse(site.copy(use = CursorSurvey.Use.MINE).matches(changed))
     }
 
-    @Test fun `combat and objectives can interrupt reserves but never displace an idle slot first`() {
+    @Test fun `combat and objectives take patrolling cursors before interrupting reserves`() {
         val gathering = listOf(0, 3)
         assertEquals(4, CursorCrew.preferred(CursorTask.MINE, listOf(4), gathering))
         assertEquals(0, CursorCrew.preferred(CursorTask.MINE, emptyList(), gathering))
@@ -303,13 +311,43 @@ class CursorTest {
         val sources = listOf(Supply(Items.COAL, 1, 3), Supply(Items.CHARCOAL, 2, 5, pickup = true),
             Supply(Items.RAW_IRON, 3, 10), Supply(Items.IRON_INGOT, 4, 1, spend = mapOf(Items.RAIL to 16)),
             Supply(Items.DIAMOND, 5, 1), Supply(Items.IRON_INGOT, 6, 2))
-        val jobs = CursorReserves.plan(inventory, emptyList(), 5, sources) { it.key != 6 }
-        assertEquals(listOf(Items.CHARCOAL, Items.RAW_IRON), jobs.map { it.item })
+        val jobs = CursorReserves.plan(inventory, emptyList(), 2, sources) { it.key != 6 }
+        assertEquals(listOf(Items.CHARCOAL, Items.DIAMOND), jobs.map { it.item })
         assertTrue(jobs.all { it.spare && it.make == null && it.fees.isEmpty() })
-        assertTrue(CursorReserves.plan(inventory, jobs, 3, sources) { true }.isEmpty())
+        val next = CursorReserves.plan(inventory, jobs, 3, sources) { true }
+        assertEquals(setOf(Items.COAL, Items.RAW_IRON, Items.IRON_INGOT), next.map { it.item }.toSet())
+        assertTrue(next.all { it.spare && it.fees.isEmpty() && it.supply!!.spend.isEmpty() })
+        assertEquals(5, (jobs + next).map { it.supply!!.key }.distinct().size)
         val boardWork = Work(Items.BUCKET, Items.RAW_IRON, supply = sources[2])
-        assertEquals(Items.CHARCOAL, CursorReserves.plan(inventory, listOf(boardWork), 4, sources) { true }.single().item)
+        val extras = CursorReserves.plan(inventory, listOf(boardWork), 4, sources) { true }
+        assertEquals(Items.CHARCOAL, extras.first().item)
+        assertTrue(extras.none { it.item == Items.IRON_INGOT || it.item == Items.RAW_IRON })
         assertTrue(CursorReserves.plan(inventory, emptyList(), 0, sources) { true }.isEmpty())
+    }
+
+    @Test fun `five miners share one deficit without reserving the same ore twice`() {
+        val room = List(12) { ItemStack.EMPTY }
+        val coal = List(10) { Supply(Items.COAL, it, it + 1) }
+        val first = CursorReserves.plan(room + ItemStack(Items.COAL, 3), emptyList(), 5, coal) { true }
+        assertEquals(5, first.size)
+        assertEquals(5, first.map { it.supply!!.key }.distinct().size)
+        assertTrue(CursorReserves.plan(room + ItemStack(Items.COAL, 3), first, 2, coal) { true }.isEmpty())
+        val stack = Supply(Items.CHARCOAL, 100, 1, 7, pickup = true)
+        val split = CursorReserves.plan(room, emptyList(), 5, coal + stack) { true }
+        assertEquals(listOf(7, 1), split.map { it.amount })
+        assertEquals(1, CursorReserves.plan(room + ItemStack(Items.COAL, 7), emptyList(), 5, coal) { true }.size)
+        assertTrue(CursorReserves.plan(room.take(5), first.take(1), 4, coal) { true }.isEmpty())
+    }
+
+    @Test fun `multi drop ores already assigned count toward reserves`() {
+        val room = List(12) { ItemStack.EMPTY }
+        val redstone = List(5) { Supply(Items.REDSTONE, it, 10) }
+        val first = CursorReserves.plan(room, emptyList(), 1, redstone) { true }
+        assertEquals(1, CursorReserves.plan(room, first, 4, redstone) { true }.size)
+        assertTrue(CursorReserves.plan(room + ItemStack(Items.REDSTONE, 4), first, 4, redstone) { true }.isEmpty())
+        val copper = List(5) { Supply(Items.RAW_COPPER, it, 10) }
+        assertEquals(3, CursorReserves.plan(room, emptyList(), 5, copper) { true }.size)
+        assertEquals(1, CursorReserves.plan(room + ItemStack(Items.COPPER_INGOT, 6), emptyList(), 5, copper) { true }.size)
     }
 
     @Test fun `keep four empty slots and stop at the combined fuel and iron limits`() {
@@ -325,7 +363,7 @@ class CursorTest {
         assertTrue(CursorReserves.plan(inv, emptyList(), 4, sources) { true }.isEmpty())
     }
 
-    @Test fun `idle food counts nutrition across stacks and ignores unsafe drops`() {
+    @Test fun `reserve food counts nutrition across stacks and ignores unsafe drops`() {
         val empty = List(6) { ItemStack.EMPTY }
         val inv = empty + ItemStack(Items.BREAD, 2) + ItemStack(Items.COOKED_BEEF) + ItemStack(Items.MELON_SLICE)
         assertFalse(CursorReserves.needed(inv, Items.CARROT))
@@ -333,7 +371,7 @@ class CursorTest {
         assertFalse(CursorReserves.needed(empty, Items.ROTTEN_FLESH))
         assertFalse(CursorReserves.needed(empty, Items.POISONOUS_POTATO))
         val sources = listOf(Supply(Items.BREAD, 1, 1, pickup = true), Supply(Items.APPLE, 2, 2, pickup = true))
-        assertEquals(1, CursorReserves.plan(empty, emptyList(), 5, sources) { true }.size)
+        assertEquals(2, CursorReserves.plan(empty, emptyList(), 5, sources) { true }.size)
         assertTrue(CursorReserves.plan(inv, emptyList(), 5, sources) { true }.isEmpty())
     }
 

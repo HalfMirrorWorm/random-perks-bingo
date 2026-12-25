@@ -31,7 +31,6 @@ internal class CursorCrew(val level: ServerLevel, val cardId: UUID, recipes: Cur
     private var heat = 0
     private var nextDispatch = 0L
     private var nextGuard = 0L
-    private var idle = false
 
     private data class Job(val flight: CursorFlight, val end: Long, val target: Target? = null, val work: Work? = null)
     fun claims(): List<Any> = slots.mapNotNull { it?.work?.supply?.key ?: it?.target?.site?.pos }
@@ -86,15 +85,21 @@ internal class CursorCrew(val level: ServerLevel, val cardId: UUID, recipes: Cur
         val board = currentBoard
         var changed = false
         if (!p.isCreative) {
-            survey.scan(p, idle)
+            survey.scan(p)
+            val scout = Math.floorMod(now, CursorFlight.COUNT)
+            if (slots[scout] == null) survey.patrol(p, scout)
             if (PerkStateManager.get(p.uuid)?.hasPerk(DelverPerks.XrayVision.id) == true)
-                survey.scan(p, false)
+                survey.scan(p)
         }
         for (i in slots.indices) {
             val job = slots[i] ?: continue
             val target = job.target
             if (target == null) {
-                if (now >= job.end) { slots[i] = null; changed = true }
+                if (now >= job.end) {
+                    slots[i] = null
+                    nextDispatch = now
+                    changed = true
+                }
                 continue
             }
             val work = job.work
@@ -137,10 +142,9 @@ internal class CursorCrew(val level: ServerLevel, val cardId: UUID, recipes: Cur
         }
         if (now >= nextDispatch) {
             nextGuard = now + 4
-            nextDispatch = now + if (idle) 12 else 8
+            nextDispatch = now + if (slots.any { it == null }) 6 else 8
             denied.entries.removeIf { it.value <= now }
             assign(p, board, occupied)
-            idle = slots.none { it?.target != null }
             changed = true
         }
         return if (changed) slots.map { it?.flight } else null
@@ -303,7 +307,7 @@ internal class CursorCrew(val level: ServerLevel, val cardId: UUID, recipes: Cur
     companion object {
         internal fun preferred(task: CursorTask, free: List<Int>, gathering: List<Int> = emptyList(),
                                spare: Boolean = false): Int? {
-            // 优先用空闲位置。只有正式任务和战斗可以打断补给。
+            // 优先召回巡查中的鼠标。只有正式任务和战斗可以打断补给。
             val candidates = if (free.isEmpty() && !spare) gathering else free
             val index = when (task) {
                 CursorTask.MINE -> 0

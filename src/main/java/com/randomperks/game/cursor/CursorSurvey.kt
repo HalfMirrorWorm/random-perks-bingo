@@ -31,17 +31,15 @@ internal class CursorSurvey {
     private val woodPick = ItemStack(Items.WOODEN_PICKAXE)
     private val stonePick = ItemStack(Items.STONE_PICKAXE)
     private val ironPick = ItemStack(Items.IRON_PICKAXE)
-    private var lastScan = 0L
     private val stripped = mutableMapOf<BlockPos, Pair<BlockState, Long>>()
     fun rememberStripped(pos: BlockPos, state: BlockState, now: Long) {
         stripped[pos] = state to (now + 200)
     }
     private val products = mutableMapOf<Item, Item>()
+    private val recent = arrayOfNulls<Pair<BlockPos, Long>>(CursorFlight.COUNT)
 
-    fun scan(player: ServerPlayer, idle: Boolean) {
+    fun scan(player: ServerPlayer) {
         val level = player.level()
-        if (!shouldScan(idle, lastScan, level.gameTime)) return
-        lastScan = level.gameTime
         if (!sections.hasNext() || player.blockPosition().distSqr(origin) > 144.0) {
             origin = player.blockPosition()
             found.entries.removeIf { (_, sites) ->
@@ -60,30 +58,47 @@ internal class CursorSurvey {
         repeat(5) {
             if (!sections.hasNext()) return
             val base = sections.next()
-            val chunk = level.chunkSource.getChunkNow(base.x shr 4, base.z shr 4) ?: return@repeat
-            val section = chunk.getSection(level.getSectionIndex(base.y))
-            if (section.hasOnlyAir()) return@repeat
-            for ((state, offsets) in CursorSections.read(level, base, section)) {
-                val logs = state.`is`(BlockTags.LOGS)
-                val sites = found.getOrPut(state) { mutableListOf() }
-                sites.sortBy { it.distToCenterSqr(player.position()) }
-                for (i in offsets) {
-                    val x = base.x + (i and 15)
-                    val y = base.y + (i shr 8)
-                    val z = base.z + (i shr 4 and 15)
-                    val distance = player.distanceToSqr(x + 0.5, y + 0.5, z + 0.5)
-                    if (distance > RANGE_SQR || sites.size >= 10 && distance >= sites.last().distToCenterSqr(player.position())) continue
-                    val pos = BlockPos(x, y, z)
-                    if (pos in sites) continue
-                    // 先过滤建筑木料，再选最近的十个位置，避免木屋把真正的树全部挤出候选。
-                    if (logs && pos !in stripped && !CursorTrees.natural(level, pos, state)) continue
-                    sites.add(pos)
-                    sites.sortBy { it.distToCenterSqr(player.position()) }
-                    if (sites.size > 10) sites.removeAt(10)
-                }
-            }
-            return
+            if (scanSection(player, base)) return
         }
+    }
+
+    /** 轮流实查巡查指针经过的区段，和全范围扫描共享缓存，不加载新区块。 */
+    fun patrol(player: ServerPlayer, index: Int) {
+        val pos = BlockPos.containing(player.position().add(CursorPatrol.offset(index, player.level().gameTime.toDouble())))
+        if (!player.level().isInsideBuildHeight(pos)) return
+        val base = BlockPos(pos.x and -16, pos.y and -16, pos.z and -16)
+        // 相邻指针在同一区段相遇时，五个游戏刻内只额外检查一次。
+        val now = player.level().gameTime
+        if (recent.any { it != null && it.first == base && now - it.second < CursorFlight.COUNT }) return
+        recent[index] = base to now
+        scanSection(player, base)
+    }
+
+    private fun scanSection(player: ServerPlayer, base: BlockPos): Boolean {
+        val level = player.level()
+        val chunk = level.chunkSource.getChunkNow(base.x shr 4, base.z shr 4) ?: return false
+        val section = chunk.getSection(level.getSectionIndex(base.y))
+        if (section.hasOnlyAir()) return false
+        for ((state, offsets) in CursorSections.read(level, base, section)) {
+            val logs = state.`is`(BlockTags.LOGS)
+            val sites = found.getOrPut(state) { mutableListOf() }
+            sites.sortBy { it.distToCenterSqr(player.position()) }
+            for (i in offsets) {
+                val x = base.x + (i and 15)
+                val y = base.y + (i shr 8)
+                val z = base.z + (i shr 4 and 15)
+                val distance = player.distanceToSqr(x + 0.5, y + 0.5, z + 0.5)
+                if (distance > RANGE_SQR || sites.size >= 10 && distance >= sites.last().distToCenterSqr(player.position())) continue
+                val pos = BlockPos(x, y, z)
+                if (pos in sites) continue
+                // 先过滤建筑木料，再选最近的十个位置，避免木屋把真正的树全部挤出候选。
+                if (logs && pos !in stripped && !CursorTrees.natural(level, pos, state)) continue
+                sites.add(pos)
+                sites.sortBy { it.distToCenterSqr(player.position()) }
+                if (sites.size > 10) sites.removeAt(10)
+            }
+        }
+        return true
     }
 
     enum class Use { MINE, SILK, SMELT, SLICE, CUT, WATER, LAVA, BOTTLE, STRIP, GROW, TILL, PLANT, BRUSH }
@@ -224,7 +239,6 @@ internal class CursorSurvey {
     }
 
     companion object {
-        internal fun shouldScan(idle: Boolean, last: Long, now: Long) = !idle || now - last >= 2
         var breakingFor: ServerPlayer? = null
             private set
         const val RANGE = 32
