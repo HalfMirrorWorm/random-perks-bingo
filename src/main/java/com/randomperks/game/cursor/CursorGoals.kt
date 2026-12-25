@@ -15,6 +15,7 @@ internal data class CursorBoard @JvmOverloads constructor(
     val goals: Map<Item, Int>, val priority: Map<Item, Int>,
     val alternatives: List<Set<Item>> = emptyList(), val direct: Set<Item> = emptySet(),
     val hunts: Map<EntityType<*>, Int> = emptyMap(), val killHostile: Boolean = false,
+    val plantSeed: Boolean = false, val seedSupplies: Set<Item> = emptySet(),
 ) {
     fun needed(item: Item, count: (Item) -> Int): Boolean =
         count(item) < (goals[item] ?: 0) && (item in direct || alternatives.none { group ->
@@ -31,6 +32,7 @@ private fun BingoObjective.ItemEntry.plainItem(): Item? {
 internal fun cursorBoard(card: BingoCard, team: BingoTeam, player: ServerPlayer? = null): CursorBoard {
     val hunts = mutableMapOf<EntityType<*>, Int>()
     var killHostile = false
+    var plantSeed = false
     val goals = linkedMapOf<Item, Int>()
     val priority = mutableMapOf<Item, Int>()
     val choices = mutableListOf<Set<Item>>()
@@ -86,6 +88,7 @@ internal fun cursorBoard(card: BingoCard, team: BingoTeam, player: ServerPlayer?
             }
             is BingoObjective.AdvancementEntry -> {
                 if (goal.advancementId == "minecraft:adventure/kill_a_mob") killHostile = true
+                if (goal.advancementId == "minecraft:husbandry/plant_seed") plantSeed = true
                 val key = Identifier.tryParse(goal.advancementId) ?: continue
                 val advancement = player?.level()?.getServer()?.advancements?.get(key)?.value() ?: continue
                 for (group in CursorAdvancements.targets(advancement)) register(group.map { it to 1 }, true)
@@ -93,5 +96,5 @@ internal fun cursorBoard(card: BingoCard, team: BingoTeam, player: ServerPlayer?
             else -> continue
         }
     }
-    return CursorBoard(goals, priority, choices, direct, hunts, killHostile)
+    return CursorBoard(goals, priority, choices, direct, hunts, killHostile, plantSeed)
 }

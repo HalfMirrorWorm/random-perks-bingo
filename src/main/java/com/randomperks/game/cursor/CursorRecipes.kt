@@ -59,7 +59,7 @@ internal class CursorRecipes(recipes: Sequence<Recipe<*>>) {
 
         /** 结算时重读背包。所有输入、容器余物和产出都在副本上试放成功后才提交。 */
         fun prepare(inventory: List<ItemStack>, heat: Int, reserve: Map<Item, Int>, level: ServerLevel?, chosen: List<Item?> = emptyList()): Change? {
-            val match = match(inventory, heat, available(inventory, reserve), chosen)
+            val match = match(inventory, heat, available(inventory, reserve, allowPose = oxidation), chosen)
             if (match.missing.isNotEmpty()) return null
             val next = inventory.map { it.copy() }.toMutableList()
             val inputs = match.used.map { if (it < 0) ItemStack.EMPTY else next[it].split(1) }
@@ -84,7 +84,8 @@ internal class CursorRecipes(recipes: Sequence<Recipe<*>>) {
                 is CraftingRecipe -> {
                     val grid = CraftingInput.of(width, inputs.size / width, inputs)
                     if (level != null && !recipe.matches(grid, level)) return null
-                    val crafted = recipe.assemble(grid)
+                    val crafted = if (oxidation && CursorStatues.poseOnly(inputs.single()))
+                        inputs.single().transmuteCopy(output) else recipe.assemble(grid)
                     for (stack in recipe.getRemainingItems(grid)) if (!insert(next, stack.copy())) return null
                     crafted
                 }
@@ -132,11 +133,12 @@ internal class CursorRecipes(recipes: Sequence<Recipe<*>>) {
     internal val byOutput = (standard + CursorCopper.steps.asSequence()).groupBy { it.output }
 
     companion object {
-        fun available(inventory: List<ItemStack>, reserve: Map<Item, Int>): IntArray {
+        fun available(inventory: List<ItemStack>, reserve: Map<Item, Int>, allowPose: Boolean = false): IntArray {
             val keep = reserve.toMutableMap()
             return IntArray(inventory.size) { i ->
                 val stack = inventory[i]
-                if (stack.isEmpty || !stack.componentsPatch.isEmpty || stack.isDamageableItem) return@IntArray 0
+                if (stack.isEmpty || stack.isDamageableItem) return@IntArray 0
+                if (!stack.componentsPatch.isEmpty && !(allowPose && CursorStatues.poseOnly(stack))) return@IntArray 0
                 val need = keep[stack.item] ?: return@IntArray stack.count
                 val reserved = minOf(need, stack.count)
                 keep[stack.item] = need - reserved

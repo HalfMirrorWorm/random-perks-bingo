@@ -26,9 +26,11 @@ import kotlin.math.ceil
 internal class CursorCrew(val level: ServerLevel, val cardId: UUID, recipes: CursorRecipes) {
     private val planner = CursorPlanner(recipes)
     private val survey = CursorSurvey()
+    private val guide = CursorLootGuide()
     private val slots = arrayOfNulls<Job>(CursorFlight.COUNT)
     private val denied = mutableMapOf<Any, Long>()
     private var heat = 0
+    private var planted = false
     private var nextDispatch = 0L
     private var nextGuard = 0L
 
@@ -76,6 +78,26 @@ internal class CursorCrew(val level: ServerLevel, val cardId: UUID, recipes: Cur
         return CursorReserves.safe(p, target)
     }
 
+    private fun spareSeed(p: ServerPlayer, board: CursorBoard): ItemStack? {
+        val stacks = inventory(p)
+        val available = CursorRecipes.available(stacks, board.goals)
+        for (item in plantingSeeds) {
+            val pending = slots.sumOf { it?.work?.fees?.get(item) ?: 0 }
+            val free = stacks.indices.filter { i -> stacks[i].item === item && stacks[i] !== p.useItem && available[i] > 0 }
+            if (free.sumOf { available[it] } > pending) return stacks[free.first()]
+        }
+        return null
+    }
+
+    private fun preparePlanting(p: ServerPlayer, board: CursorBoard): CursorBoard {
+        if (p.isCreative || !board.plantSeed || planted || survey.farmland(p) == null || spareSeed(p, board) != null)
+            return board
+        // 只筹备一份未被其他格子占用的种子。
+        val options = plantingSeeds - board.goals.keys
+        return if (options.isEmpty()) board else board.copy(goals = board.goals + options.associateWith { 1 },
+            alternatives = board.alternatives + listOf(options), seedSupplies = options)
+    }
+
     private lateinit var currentBoard: CursorBoard
     fun tick(p: ServerPlayer, readBoard: () -> CursorBoard, occupied: Set<Any>): List<CursorFlight?>? {
         val now = level.gameTime
@@ -88,10 +110,11 @@ internal class CursorCrew(val level: ServerLevel, val cardId: UUID, recipes: Cur
                 }.isNotEmpty()) nextDispatch = now
         }
         if (!::currentBoard.isInitialized || now >= nextDispatch || slots.any { it != null && it.end <= now })
-            currentBoard = readBoard()
+            currentBoard = preparePlanting(p, readBoard())
         val board = currentBoard
         var changed = false
         if (!p.isCreative) {
+            guide.tick(p, board)
             survey.scan(p)
             val scout = Math.floorMod(now, CursorFlight.COUNT)
             if (slots[scout] == null) survey.patrol(p, scout)
@@ -111,7 +134,7 @@ internal class CursorCrew(val level: ServerLevel, val cardId: UUID, recipes: Cur
             }
             val work = job.work
             val needed = when {
-                work == null -> true
+                work == null -> target.site?.use != Use.PLANT || board.plantSeed && !planted
                 work.spare -> CursorReserves.needed(inventory(p), work.item)
                 else -> board.needed(work.goal) { count(p, it) } &&
                     (work.support == null || count(p, work.support) == 0)
@@ -132,7 +155,8 @@ internal class CursorCrew(val level: ServerLevel, val cardId: UUID, recipes: Cur
             if (valid && now < job.end && (brushing && icon == null || sifting && icon === Items.GRAVEL)) continue
             cracks(p, i, job, true)
             if (icon == null) work?.supply?.let { denied[it.key] = now + 60 }
-            else if (work != null && !work.spare && count(p, work.goal) >= board.goals.getValue(work.goal)) {
+            else if (work != null && !work.spare && work.goal !in board.seedSupplies &&
+                count(p, work.goal) >= board.goals.getValue(work.goal)) {
                 RecapService.recordTrigger(p, CursorService.ID)
                 com.randomperks.RandomPerksMod.logger.info("[RandomPerks] Cursor delivered {} for {} via {}",
                     work.goal, p.scoreboardName, target.task)
@@ -253,6 +277,15 @@ internal class CursorCrew(val level: ServerLevel, val cardId: UUID, recipes: Cur
                 send(target, task)
             }
         }
+        if (board.plantSeed && !planted && !p.isCreative && slots.indices.any(::available) &&
+            slots.none { it?.target?.site?.use == Use.PLANT }) {
+            val seed = spareSeed(p, board)
+            val pos = if (seed != null) survey.farmland(p, ignored + claims()) else null
+            if (seed != null && pos != null) {
+                val site = CursorSurvey.Site(pos, level.getBlockState(pos), seed.item, 8, Use.PLANT)
+                send(Target(CursorTask.USE, seed.item, site.ticks, site))
+            }
+        }
         val patrol = enemies.filter { it in danger || it.distanceToSqr(p) < 100 }
         for (mob in patrol) if (mob.id !in engaged && slots.indices.any(::available)) defend(mob)
         // 强敌可由多个鼠标轮流攻击，避开原版受伤无敌帧。
@@ -298,6 +331,14 @@ internal class CursorCrew(val level: ServerLevel, val cardId: UUID, recipes: Cur
             if (!weapon.isEmpty && weapon.hurtEnemy(mob, p)) weapon.postHurtEnemy(mob, p)
             return loot
         }
+        if (work == null && target.site?.use == Use.PLANT && !p.isCreative) {
+            val seed = spareSeed(p, board)?.takeIf { it.item === target.icon } ?: return null
+            if (!CursorActions.block(p, target.site, Items.AIR, seed, survey)) return null
+            planted = true
+            RecapService.recordTrigger(p, CursorService.ID)
+            com.randomperks.RandomPerksMod.logger.info("[RandomPerks] Cursor planted {} for {}", target.icon, p.scoreboardName)
+            return Items.AIR
+        }
         if (work == null || work.spare && !canReplenish(p, board, target)) return null
         val reserve = board.goals
         if (work.make != null) {
@@ -319,6 +360,13 @@ internal class CursorCrew(val level: ServerLevel, val cardId: UUID, recipes: Cur
             }
         }
         target.recycled?.let { item ->
+            if (item in CursorStatues.stages) {
+                if (work.goal !== work.item || tool == null || !tool.`is`(net.minecraft.tags.ItemTags.AXES)) return null
+                val next = CursorStatues.prepare(inventory(p), reserve, item, work.goal) ?: return null
+                commit(p, next)
+                tool.hurtAndBreak(1, p, net.minecraft.world.entity.EquipmentSlot.MAINHAND)
+                return CursorStatues.next(item, work.goal)
+            }
             if (item === Items.GRAVEL && work.item === Items.FLINT) return CursorGravel.sift(p, reserve)
             if (!CursorOffers.recycle(p, item, work.item, reserve)) return null
             return work.item
@@ -331,6 +379,10 @@ internal class CursorCrew(val level: ServerLevel, val cardId: UUID, recipes: Cur
     }
 
     companion object {
+        private val plantingSeeds by lazy {
+            setOf(Items.WHEAT_SEEDS, Items.BEETROOT_SEEDS, Items.PUMPKIN_SEEDS, Items.MELON_SEEDS)
+        }
+
         internal fun preferred(task: CursorTask, free: List<Int>, gathering: List<Int> = emptyList(),
                                spare: Boolean = false): Int? {
             // 优先召回巡查中的鼠标。只有正式任务和战斗可以打断补给。

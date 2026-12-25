@@ -67,7 +67,9 @@ internal class CursorPlanner(private val recipes: CursorRecipes) {
                 stock.promise(item, -1)
                 return stock
             }
-            val src = source(item, stock)?.takeIf { item === goal || item !in CursorCartography.maps }
+            val src = source(item, stock)?.takeIf {
+                item === goal || item !in CursorCartography.maps && item !in CursorStatues.stages
+            }
             if (src != null) {
                 val work = Work(goal, item, src, fees = src.spend)
                 stock.book(work)
@@ -188,7 +190,7 @@ internal class CursorPlanner(private val recipes: CursorRecipes) {
     ): List<Work> {
         if (capacity <= 0 || goals.isEmpty()) return emptyList()
         val byItem = sources.sortedBy { it.cost }.groupBy { it.item }
-        val counts = CursorRecipes.available(inventory, goals)
+        val counts = CursorRecipes.available(inventory, goals, allowPose = goals.keys.any { it in CursorStatues.stages })
         val stock = Stock(mutableMapOf(), heat)
         for (i in inventory.indices) {
             val item = inventory[i].item

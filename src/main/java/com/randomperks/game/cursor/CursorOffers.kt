@@ -99,6 +99,21 @@ internal class CursorOffers(
             if (water != null) for (fish in bucketFish)
                 add(fish.item, water.key.key, water.value, spend = water.key.spend)
         }
+        if (board.goals.keys.any { it in CursorStatues.stages }) {
+            val available = CursorRecipes.available(inventory, board.goals, allowPose = true)
+            val axe = tools.firstOrNull { it.`is`(net.minecraft.tags.ItemTags.AXES) }
+            for (i in inventory.indices) {
+                val from = inventory[i].item
+                if (available[i] == 0 || from !in CursorStatues.stages) continue
+                for (goal in board.goals.keys) {
+                    if (CursorStatues.next(from, goal) == null) continue
+                    val steps = CursorStatues.stages.indexOf(from) - CursorStatues.stages.indexOf(goal)
+                    if (axe == null) missingTools[goal] = Items.WOODEN_AXE
+                    else add(goal, from, Target(CursorTask.RECYCLE, axe.item, 20, recycled = from),
+                        20 * steps, spend = mapOf(from to 1))
+                }
+            }
+        }
         if (state.hasPerk(ArtisanPerks.DismantlingTable.id)) {
             for (stack in tools.distinctBy { it.item }) {
                 if (stack.item !in recyclable || stack.item in board.goals || !stack.componentsPatch.isEmpty) continue

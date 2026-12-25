@@ -677,4 +677,63 @@ class CursorTest {
         gravel[0].set(DataComponents.CUSTOM_NAME, Component.literal("保留"))
         assertNull(CursorGravel.exchange(gravel, emptyMap()))
     }
+
+    @Test fun `statue pose survives scraping and oxidation but custom data and wax are protected`() {
+        val line = Items.COPPER_GOLEM_STATUE.weathering()
+        val pose = net.minecraft.world.item.component.BlockItemStateProperties(mapOf("copper_golem_pose" to "sitting"))
+        val worn = ItemStack(line.oxidized()).apply { set(DataComponents.BLOCK_STATE, pose) }
+        val src = listOf(worn, ItemStack.EMPTY)
+        assertTrue(CursorStatues.poseOnly(worn))
+        assertNull(CursorStatues.prepare(src, mapOf(line.oxidized() to 1), line.oxidized(), line.unaffected()))
+        val scraped = assertNotNull(CursorStatues.prepare(src, emptyMap(), line.oxidized(), line.unaffected()))
+        assertSame(line.weathered(), scraped.first().item)
+        assertEquals(pose, scraped.first().get(DataComponents.BLOCK_STATE))
+        assertSame(line.oxidized(), worn.item)
+        val planner = CursorPlanner(CursorRecipes(emptySequence()))
+        val goals = mapOf(line.oxidized() to 1)
+        val step = assertNotNull(planner.assign(scraped, 0, goals, emptyList(), emptyList(), 5).single().make)
+        val restored = assertNotNull(step.prepare(scraped, 0, goals, null))
+        assertEquals(pose, restored.stacks.first().get(DataComponents.BLOCK_STATE))
+        assertSame(line.oxidized(), restored.stacks.first().item)
+        assertNull(CursorStatues.next(Items.COPPER_GOLEM_STATUE.waxed().oxidized(), line.unaffected()))
+        assertNull(CursorStatues.next(Items.COPPER_BLOCK.weathering().oxidized(), line.unaffected()))
+        worn.set(DataComponents.CUSTOM_NAME, Component.literal("纪念"))
+        assertNull(CursorStatues.prepare(src, emptyMap(), line.oxidized(), line.unaffected()))
+    }
+
+    @Test fun `one statue is processed at a time with no conversion cycles`() {
+        val stages = CursorStatues.stages
+        for (i in stages.indices) for (j in stages.indices) {
+            assertEquals(if (i > j) stages[i - 1] else null, CursorStatues.next(stages[i], stages[j]))
+        }
+        val stacked = ItemStack(stages.last(), 2)
+        assertNull(CursorStatues.prepare(listOf(stacked), emptyMap(), stages.last(), stages.first()))
+        assertEquals(2, stacked.count)
+    }
+
+    @Test fun `planting is only requested for a visible unfinished seed advancement`() {
+        val id = "minecraft:husbandry/plant_seed"
+        val seed = BingoObjective.AdvancementEntry("seed", ObjectiveData.Advancement(id), id)
+        val card = BingoCard(entries = List(25) { BingoCardEntry("seed", null, null) },
+            objectives = mapOf("seed" to seed), options = BingoCardOptions())
+        val us = BingoTeam("red", TextFactoryImpl().literal("red"), state = TeamState.Playing(card.id))
+        card.options.isHiddenItemsMode = true
+        assertFalse(cursorBoard(card, us).plantSeed)
+        seed.teamsSeen.add(us.key)
+        assertTrue(cursorBoard(card, us).plantSeed)
+        seed.teamsAchieved[us.key] = Instant.EPOCH
+        assertFalse(cursorBoard(card, us).plantSeed)
+    }
+
+    @Test fun `other block state data never grants access to a statue or a container`() {
+        val props = net.minecraft.world.item.component.BlockItemStateProperties(mapOf("other" to "value"))
+        val statue = ItemStack(Items.COPPER_GOLEM_STATUE.weathering().unaffected())
+        statue.set(DataComponents.BLOCK_STATE, props)
+        assertFalse(CursorStatues.poseOnly(statue))
+        val chest = ItemStack(Items.CHEST)
+        chest.set(DataComponents.BLOCK_STATE,
+            net.minecraft.world.item.component.BlockItemStateProperties(mapOf("copper_golem_pose" to "sitting")))
+        val inv = listOf(statue, chest)
+        assertTrue(CursorRecipes.available(inv, emptyMap(), allowPose = true).all { it == 0 })
+    }
 }

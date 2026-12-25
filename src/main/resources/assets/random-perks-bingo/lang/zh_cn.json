@@ -788,6 +788,7 @@
   "random-perks-bingo.carry.mob": "无法抱起这只生物。",
   "random-perks-bingo.perk.summon_cursor.name": "鼠标",
   "random-perks-bingo.perk.summon_cursor.desc": "召唤 5 个鼠标，分工完成 Bingo 目标、战斗、补给和巡查。你无法攻击其他玩家。",
+  "random-perks-bingo.cursor.map_hint": "鼠标发现可能有%s的箱子（%s, %s, %s）",
   "random-perks-bingo.status.cursors": "执行 %s · 巡查 %s",
   "random-perks-bingo.perk.summon_flying_cat.name": "飞天猫",
   "random-perks-bingo.perk.summon_flying_cat.desc": "获得 16 枚烟花火箭。手持火箭右键队友，使其随火箭升空。可潜行脱离。",

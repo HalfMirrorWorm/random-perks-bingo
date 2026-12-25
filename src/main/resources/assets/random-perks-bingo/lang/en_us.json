@@ -788,6 +788,7 @@
   "random-perks-bingo.carry.mob": "Cannot carry this mob.",
   "random-perks-bingo.perk.summon_cursor.name": "Cursor",
   "random-perks-bingo.perk.summon_cursor.desc": "5 cursors tackle Bingo goals, fight, gather supplies and patrol. You cannot attack players.",
+  "random-perks-bingo.cursor.map_hint": "Cursor found a possible source of %s at %s, %s, %s",
   "random-perks-bingo.status.cursors": "Tasks %s · Patrol %s",
   "random-perks-bingo.perk.summon_flying_cat.name": "Flying Cat",
   "random-perks-bingo.perk.summon_flying_cat.desc": "Gain 16 firework rockets. Use one on a teammate to launch them. Sneak to dismount.",

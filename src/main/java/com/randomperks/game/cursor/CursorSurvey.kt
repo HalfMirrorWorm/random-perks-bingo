@@ -111,6 +111,15 @@ internal class CursorSurvey {
         fun matches(current: BlockState) = current === state || use == Use.BRUSH && current.block === state.block
     }
 
+    /** 种植进度只借用空耕地，不改造地形，也不覆盖已有作物。 */
+    fun farmland(p: ServerPlayer, ignored: Set<Any> = emptySet()): BlockPos? {
+        val level = p.level()
+        return found.asSequence().filter { it.key.block === Blocks.FARMLAND }.flatMap { it.value.asSequence() }
+            .filter { pos -> pos !in ignored && accessible(p, pos) && level.getBlockState(pos).block === Blocks.FARMLAND &&
+                level.getBlockState(pos.above()).isAir && p.mayInteract(level, pos.above()) }
+            .minByOrNull { it.distToCenterSqr(p.position()) }
+    }
+
     fun candidates(player: ServerPlayer, ignored: Set<Any>, tools: List<ItemStack>, missingTools: MutableMap<Item, Item>, emit: (Item, Site) -> Unit) {
         if (!player.mayBuild()) return
         val perks = PerkStateManager.get(player.uuid) ?: return
