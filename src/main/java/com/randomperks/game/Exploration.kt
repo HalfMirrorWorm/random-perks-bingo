@@ -148,13 +148,15 @@ object Exploration {
         return listOf(p.mainHandItem, p.offhandItem).firstOrNull { selected(it) != null }
     }
     fun usingAtlas(p: Player) = atlas(p) != null
+    internal fun atlasSelection(p: ServerPlayer) = atlas(p)?.let(::selected)
+    internal fun holdingTreasure(p: ServerPlayer) = treasure(p) != null
     internal fun focus(p: ServerPlayer) = active[p.uuid]?.takeIf { it.atlas }?.target
 
     internal fun cycle(options: List<String>, current: String, forward: Boolean) =
         options[(options.indexOf(current).coerceAtLeast(0) + if (forward) 1 else -1).mod(options.size)]
 
     fun scroll(p: ServerPlayer, forward: Boolean) {
-        if (!PerkTargets.isActive(p) || !p.isShiftKeyDown || CombatSkills.stunned(p)) return
+        if (!p.isShiftKeyDown || !PerkControls.allowed(p)) return
         val stack = atlas(p) ?: return
         val list = available(p.level())
         val now = p.level().getServer().tickCount

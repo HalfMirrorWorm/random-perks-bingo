@@ -31,7 +31,7 @@ object BhopRules {
         } else {
             PerkStateManager.get(entity.uuid)?.hasPerk(PERK_ID) == true
         }
-        return owned && entity.isAlive && !entity.isSpectator && !entity.abilities.flying &&
+        return owned && PerkControls.allowed(entity) && !entity.abilities.flying &&
             !entity.isPassenger && !entity.isSleeping && !entity.isFallFlying && !entity.isAutoSpinAttack &&
             !entity.isInWater && !entity.isInLava && !entity.isInPowderSnow && !entity.onClimbable() &&
             !entity.isVisuallyCrawling && !CrawlService.wantsCrawl(entity)

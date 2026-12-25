@@ -17,6 +17,9 @@ import com.randomperks.state.PerkStateManager
 import com.randomperks.state.PlayerPerkState
 import net.minecraft.network.chat.Component
 import net.minecraft.server.level.ServerPlayer
+import net.minecraft.core.component.DataComponents
+import net.minecraft.world.item.Items
+import net.minecraft.tags.ItemTags
 import kotlin.math.roundToInt
 
 /** 按需读取服务端的实际状态。倒计时按游戏 tick 向上取整，避免提前显示就绪。 */
@@ -52,6 +55,7 @@ internal object PerkStatus {
         val link = partner?.let {
             text("linked", it.name, hp(player.health), hp(player.maxHealth))
         }
+        val blocked = PerkControls.blocked(player)
         val counts = state.ownedPerks.groupingBy { it.archetype }.eachCount()
         val entries = state.ownedPerks.associate { perk ->
             val available = perk.canActivate(state) && !(perk.id == SwapService.PERK_ID && SwapService.isCountingDown(player)) &&
@@ -59,7 +63,8 @@ internal object PerkStatus {
             if (available) {
                 traitAction(player, state, perk)?.let { return@associate perk.id to it }
             }
-            val label = describe(player, state, perk, now, available, link, counts.getValue(perk.archetype) - 1)
+            val label = if (blocked != null && perk.id in controlled) text(blocked)
+                else describe(player, state, perk, now, available, link, counts.getValue(perk.archetype) - 1)
             val status = if (PerkDownsideSuppression.isSuppressed(state, perk.id)) {
                 text("cleansed").append(" · ").append(label)
             } else label
@@ -93,12 +98,31 @@ internal object PerkStatus {
         }
     }
 
+    private val controlled = setOf(
+        "swift_double_jump", DashRules.PERK_ID, CrawlService.PERK_ID, BhopRules.PERK_ID,
+        "swift_auto_bridge", "swift_water_skip", "swift_climbing", "swift_vault",
+        "hunter_flying_axe", "artisan_line_builder", "artisan_magnet", "artisan_portal_gun",
+        "artisan_air_steps", "artisan_multitask", "harvest_cuttings", "harvest_bone_growth",
+        CarryService.PERK_ID, DragonTamerService.PERK_ID, FlyingCatService.PERK_ID
+    )
+
+    internal fun steps(held: Int, deadlines: List<Long>, now: Long): Component {
+        val earliest = deadlines.minOrNull() ?: return text("steps_left", held)
+        return text("steps_due", held, deadlines.size, clock(earliest - now))
+    }
+
     private fun describe(
         player: ServerPlayer, state: PlayerPerkState, perk: PerkDefinition, now: Long,
         available: Boolean, link: Component?, others: Int,
     ): Component {
         val id = perk.id
         val memory = state.memory
+        val main = player.mainHandItem
+        val off = player.offhandItem
+        fun holds(item: net.minecraft.world.item.Item) = main.`is`(item) || off.`is`(item)
+        fun usable(item: net.minecraft.world.item.Item) =
+            main.`is`(item) && !player.cooldowns.isOnCooldown(main) ||
+                off.`is`(item) && !player.cooldowns.isOnCooldown(off)
         fun timer(deadline: Long?) = if (deadline != null && deadline > now) text("duration", clock(deadline - now)) else text("ended")
         fun cooldown(key: String): Component {
             val left = (state.cooldowns[key] ?: 0L) - now
@@ -115,8 +139,12 @@ internal object PerkStatus {
                 val bonus = (100 * DelverPerks.GluttonousSnake.bonus(state)).roundToInt()
                 text("mining", (if (bonus >= 0) "+" else "") + bonus + "%", count)
             }
-            CarryService.PERK_ID -> if (CarryService.view(player) == 0) text("ready")
-                else Component.translatable("random-perks-bingo.carry.lifted")
+            CarryService.PERK_ID -> when {
+                player.isPassenger -> text("inactive")
+                CarryService.view(player) != 0 -> Component.translatable("random-perks-bingo.carry.lifted")
+                !player.isShiftKeyDown -> text("need_sneak")
+                else -> text("ready")
+            }
             "artisan_trimmed_armor" -> {
                 val count = ArtisanPerks.TrimmedArmor.trimCount(player)
                 text("trims", count * ArtisanPerks.TrimmedArmor.HEALTH_PER_PIECE.toInt(), count)
@@ -143,7 +171,29 @@ internal object PerkStatus {
                 player.level().dimension() != net.minecraft.world.level.Level.OVERWORLD -> text("overworld")
                 else -> condition(player.mainHandItem.`is`(net.minecraft.world.item.Items.CLOCK), "clock")
             }
-            "swift_auto_bridge" -> condition(AutoBridgePlan.canBridge(player), "inactive")
+            "swift_auto_bridge" -> if (!main.`is`(Items.COBBLESTONE)) text("need_cobble")
+                else condition(AutoBridgePlan.canBridge(player), "inactive")
+            "swift_life_bucket" -> text(if ((0 until player.inventory.containerSize).any {
+                player.inventory.getItem(it).`is`(Items.WATER_BUCKET)
+            }) "ready" else "need_water_bucket")
+            "swift_climbing" -> text(when {
+                !TerrainMovement.eligible(player) -> "inactive"
+                player.isShiftKeyDown -> "release_sneak"
+                TerrainMovement.climb(player, false) -> "active"
+                else -> "climb"
+            })
+            "swift_vault" -> text(when {
+                !TerrainMovement.eligible(player) -> "inactive"
+                player.isShiftKeyDown -> "release_sneak"
+                player.isSprinting -> "active"
+                else -> "sprint"
+            })
+            "swift_water_skip" -> text(when {
+                player.isShiftKeyDown -> "release_sneak"
+                !player.isSprinting -> "sprint"
+                WaterSkipRules.eligible(player) -> "ready"
+                else -> "inactive"
+            })
             HarvestPerks.WolfDown.id -> text("active")
             "harvest_slow_chewing" -> text(when {
                 player.isUsingItem && player.useItem.has(net.minecraft.core.component.DataComponents.FOOD) -> "active"
@@ -157,7 +207,12 @@ internal object PerkStatus {
                 com.randomperks.game.cursor.CursorService.counts(player)?.let { (active, patrol) ->
                     text("cursors", active, patrol)
                 } ?: text("wait")
-            FlyingCatService.PERK_ID -> text("wait")
+            FlyingCatService.PERK_ID -> text(when {
+                !holds(Items.FIREWORK_ROCKET) -> "need_rocket"
+                !usable(Items.FIREWORK_ROCKET) -> "item_cooldown"
+                player.team == null -> "no_team"
+                else -> "aim_teammate"
+            })
             DragonTamerService.PERK_ID -> text("mount",
                 clock((state.cooldowns[DragonTamerService.MOUNT_COOLDOWN_KEY] ?: 0L) - now), clock((state.cooldowns[id] ?: 0L) - now))
             FungalInfectionService.PERK_ID -> {
@@ -191,23 +246,93 @@ internal object PerkStatus {
             "artisan_portal_gun" -> Component.translatable("random-perks-bingo.gates.gates", PortalService.size(player.uuid))
             "hunter_vampirism" -> Component.translatable(if (NightAndPack.night(player))
                 "random-perks-bingo.gates.night" else "random-perks-bingo.gates.day")
-            "artisan_multitask" -> text("active")
+            "artisan_multitask" -> text(when {
+                MultitaskService.simultaneous(player) -> "both_hands"
+                MultitaskService.canStartOffhand(player) -> "offhand_ready"
+                else -> "offhand_unavailable"
+            })
             "artisan_life_pack" -> Component.translatable("random-perks-bingo.explore.empty", RiskPerks.freeSlots(player))
             "hunter_levelism" -> Component.translatable("random-perks-bingo.explore.level", player.experienceLevel, player.experienceLevel * 3)
             "artisan_endurance", "seeker_ruin_sight" -> text("active")
-            "harvest_cuttings", "harvest_crossbreed", "harvest_fruit_ninja", "hunter_backstab",
-            "seeker_treasure_hunter", "seeker_adventurer", "seeker_atlas", "artisan_air_steps",
-            "harvest_bone_growth", "hunter_ricochet", "hunter_parry", "seeker_private_loot",
-            "summon_beast_tamer", "summon_hypnotist", "artisan_magnet", "artisan_line_builder" -> text("wait")
+            "artisan_air_steps" -> steps(player.inventory.nonEquipmentItems.sumOf {
+                if (TemporaryTerrain.marked(it)) it.count else 0
+            } + if (TemporaryTerrain.marked(off)) off.count else 0, TemporaryTerrain.pending(player), player.level().gameTime)
+            "artisan_magnet" -> MagnetService.distance(player)?.let { text("grip", it.roundToInt()) }
+                ?: text(if (MagnetService.marked(main)) "ready" else "need_rod")
+            "artisan_line_builder" -> text(when {
+                !player.mayBuild() || player.isUsingItem -> "inactive"
+                player.isShiftKeyDown -> "release_sneak"
+                LineBuilding.block(main) == null -> "need_block"
+                main.`is`(Items.CRAFTING_TABLE) && state.hasPerk(ArtisanPerks.PortableCrafting.id) -> "portable"
+                else -> "ready"
+            })
+            "seeker_atlas" -> Exploration.atlasSelection(player)?.let {
+                Component.translatable("random-perks-bingo.explore.track",
+                    Component.translatable("random-perks-bingo.structure.$it"))
+            } ?: text("need_atlas")
+            "seeker_treasure_hunter" -> when {
+                Exploration.visibleBeacon(player) != null -> text("beacon")
+                Exploration.usingAtlas(player) -> text("atlas_first")
+                Exploration.holdingTreasure(player) -> text("checking_map")
+                else -> text("need_map")
+            }
+            "summon_beast_tamer" -> text("pets", BeastService.count(player.uuid, true))
+            "summon_hypnotist" -> text("pacified", BeastService.count(player.uuid, false))
+            "harvest_cuttings" -> text(if (holds(Items.SHEARS)) "need_leaves" else "need_shears")
+            "harvest_bone_growth" -> text(if (holds(Items.BONE_MEAL)) "need_baby" else "need_meal")
+            "harvest_fruit_ninja" -> text(when {
+                player.isCreative -> "inactive"
+                main.`is`(ItemTags.SWORDS) -> "ready"
+                else -> "need_sword"
+            })
+            "hunter_parry" -> text(when {
+                CombatSkills.parrying(player) -> "parry_window"
+                player.isBlocking -> "blocking"
+                !holds(Items.SHIELD) -> "need_shield"
+                !usable(Items.SHIELD) -> "item_cooldown"
+                else -> "raise_shield"
+            })
+            "harvest_crossbreed", "hunter_backstab", "seeker_adventurer", "hunter_ricochet",
+            "seeker_private_loot" -> text("wait")
             "seeker_surface_route", "seeker_relic_sight" -> text("active")
             "summon_necromancer" -> Component.translatable("random-perks-bingo.extra.followers", NecromancerService.count(player.uuid))
-            "hunter_flying_axe" -> if (FlyingAxeService.busy(player))
-                Component.translatable("random-perks-bingo.extra.flight") else text("ready")
-            "delver_fine_touch", "delver_auto_smelt", "delver_salvage", "delver_dowsing", "delver_trench",
-            "delver_prospector", "artisan_extraction", "swift_climbing", "swift_vault",
-            "swift_water_skip", "artisan_dismantling_table",
+            "hunter_flying_axe" -> when {
+                FlyingAxeService.busy(player) -> Component.translatable("random-perks-bingo.extra.flight")
+                !main.`is`(ItemTags.AXES) -> text("need_axe")
+                main.nextDamageWillBreak() && !RiskPerks.infinite(player) -> text("fragile")
+                !FlyingAxeService.canUse(player, main) -> text("inactive")
+                player.isUsingItem && player.useItem === main -> text("charging")
+                else -> text("ready")
+            }
+            "delver_fine_touch" -> text(when {
+                !main.has(DataComponents.TOOL) -> "need_tool"
+                MiningProducts.silk(main) -> "native_silk"
+                MiningProducts.fineTouch(player, main) -> "active"
+                else -> "need_sneak"
+            })
+            "delver_auto_smelt" -> text(when {
+                player.isCreative -> "inactive"
+                MiningProducts.silk(main) || MiningProducts.fineTouch(player, main) -> "silk_first"
+                else -> "ready"
+            })
+            "delver_dowsing" -> {
+                val sample = OreSurvey.sample(main) ?: OreSurvey.sample(off)
+                when {
+                    sample == null -> text("need_ore")
+                    !player.isShiftKeyDown -> text("need_sneak")
+                    else -> text("highlight", sample.name)
+                }
+            }
+            "delver_trench" -> text(when {
+                player.isCreative || !player.mayBuild() -> "inactive"
+                !EquivalentTools.countsAs(player, main, ItemTags.SHOVELS) -> "need_shovel"
+                else -> "ready"
+            })
+            "delver_prospector" -> text(if (OreSurvey.scanning(player)) "scanning" else "mine_ore")
+            "delver_salvage" -> text(if (RiskPerks.infinite(player)) "no_wear" else "wait")
+            "artisan_extraction", "artisan_dismantling_table",
             com.randomperks.perk.content.SeekerPerks.OreCache.id,
-            "swift_life_bucket", "swift_escape_plan", "hunter_vampire", "hunter_predator",
+            "swift_escape_plan", "hunter_vampire", "hunter_predator",
             "hunter_hedgehog", "hunter_first_aid_punch", "hunter_spider_weaving", "hunter_bounty_hunter", HunterPerks.StrikeIron.id,
             "hunter_soul_harvest", "hunter_scavenger", "harvest_gleaning", "harvest_bountiful_meal",
             "harvest_lucky_fishing", "harvest_field_mender", "harvest_timber", "harvest_beekeeper",

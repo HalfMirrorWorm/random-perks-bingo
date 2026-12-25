@@ -19,8 +19,8 @@ object CrawlService {
             !player.isSleeping && !player.isFallFlying && !player.isAutoSpinAttack &&
             !player.isInWater && !player.isInLava
 
-    fun canStart(player: ServerPlayer) =
-        player.onGround() && compatible(player) && !SoulOutService.isSoul(player)
+    fun canStart(player: Player) =
+        player.onGround() && compatible(player) && PerkControls.allowed(player)
 
     fun register() {
         ServerTickEvents.END_SERVER_TICK.register { server ->
@@ -35,7 +35,7 @@ object CrawlService {
 
     fun toggle(player: ServerPlayer) {
         val state = PerkStateManager.get(player.uuid) ?: return
-        if (!PerkSession.isEnabled() || !state.hasPerk(PERK_ID)) return
+        if (!PerkControls.allowed(player) || !state.hasPerk(PERK_ID)) return
         if (!ServerPlayNetworking.canSend(player, CrawlStateS2C.ID)) return
         if (state.crawling) {
             stop(player, state)

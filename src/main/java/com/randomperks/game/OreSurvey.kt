@@ -127,5 +127,6 @@ object OreSurvey {
         }
     }
 
+    internal fun scanning(p: ServerPlayer) = pending[p.uuid]?.level === p.level()
     fun clear() = pending.clear()
 }

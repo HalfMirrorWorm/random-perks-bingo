@@ -71,20 +71,21 @@ object AbilityHandler {
             CrawlInput.tick(client)
             val player = client.player
             if (player?.vehicle == null) rememberVertical(-1, 0.0)
-            if (player == null || client.gui.screen() != null || com.randomperks.game.CombatSkills.stunned(player)) {
-                if (player == null) dashReadyAt = 0L
-                jumpHeldLastTick = false
-                sneakHeldLastTick = false
-                DoubleJumpGlideGate.suppress = false
+            if (player == null) {
+                reset()
                 return@register
             }
-
-            // 只有二段跳每段离地限用一次。落地不会提前结束冲刺冷却。
             if (player.onGround()) {
                 doubleJumpUsedThisAirTime = false
                 airTicks = 0
-            } else {
-                airTicks++
+            } else airTicks++
+            if (!client.isWindowActive || client.gui.screen() != null || !com.randomperks.game.PerkControls.allowed(player)) {
+                // 控制恢复时不能把仍按着的按键误当成一次新按下。期间落地照常复位。
+                jumpHeldLastTick = client.options.keyJump.isDown
+                sneakHeldLastTick = client.options.keyShift.isDown
+                if (!jumpHeldLastTick) glideSuppressedUntilRelease = false
+                DoubleJumpGlideGate.suppress = false
+                return@register
             }
 
             val jumpPressed = client.options.keyJump.isDown

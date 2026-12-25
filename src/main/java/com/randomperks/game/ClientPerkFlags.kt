@@ -18,6 +18,7 @@ object ClientPerkFlags {
     @JvmField
     var suppressedDownside: String = ""
 
+    var soulActive = false
     var crawlingPlayer: java.util.UUID? = null
 
     @JvmStatic

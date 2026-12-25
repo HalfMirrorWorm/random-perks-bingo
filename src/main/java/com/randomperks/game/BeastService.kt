@@ -37,6 +37,9 @@ object BeastService {
     fun controlled(mob: Mob) = !mob.level().isClientSide && mob in bonds
     fun owner(mob: Mob): UUID? = bonds[mob]?.takeIf { it.pet }?.owner
     fun tamed(entity: Entity) = entity is Mob && bonds[entity]?.pet == true
+    internal fun count(owner: UUID, pet: Boolean) = bonds.count { (mob, bond) ->
+        bond.owner == owner && bond.pet == pet && mob.isAlive && !mob.isRemoved
+    }
     fun clear(owner: UUID, pet: Boolean) { bonds.entries.removeIf { it.value == Bond(owner, pet) } }
     fun clearAll() { bonds.clear(); food.clear() }
 
@@ -60,7 +63,7 @@ object BeastService {
     }
 
     private fun use(player: Player, mob: Mob, hand: InteractionHand): InteractionResult {
-        if (!player.isAlive || player.isSpectator || CombatSkills.stunned(player) || !mob.isAlive || player.level() !== mob.level() ||
+        if (!PerkControls.allowed(player) || !mob.isAlive || player.level() !== mob.level() ||
             !player.isWithinEntityInteractionRange(mob, 0.0) || !player.hasLineOfSight(mob)) return InteractionResult.PASS
         val stack = player.getItemInHand(hand)
         val id = when {
@@ -75,7 +78,7 @@ object BeastService {
             return if (id != SummonPerks.BeastTamer.id && ClientPerkFlags.has(id))
                 InteractionResult.SUCCESS else InteractionResult.PASS
         }
-        if (!PerkSession.isEnabled() || PerkStateManager.get(player.uuid)?.hasPerk(id) != true ||
+        if (PerkStateManager.get(player.uuid)?.hasPerk(id) != true ||
             NecromancerService.isFollower(mob) || CarryService.isCarried(mob)) return InteractionResult.PASS
         if (id == HarvestPerks.BoneGrowth.id) {
             (mob as Animal).age = 0

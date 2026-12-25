@@ -40,12 +40,14 @@ object SoulCameraClient {
         pitch = player.xRot
         lastFrameNanos = System.nanoTime()
         active = true
+        com.randomperks.game.ClientPerkFlags.soulActive = true
         // 灵魂状态不能交互; 如果正在挖掘, 先停掉
         client.gameMode?.stopDestroyBlock()
     }
 
     fun stop() {
         active = false
+        com.randomperks.game.ClientPerkFlags.soulActive = false
     }
 
     /** 鼠标视角 (拦截原版 changeLookDirection 后调用)。

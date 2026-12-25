@@ -17,7 +17,7 @@ object AutoBridgePlan {
     fun canBridge(player: net.minecraft.world.entity.player.Player) =
         player.mainHandItem.`is`(net.minecraft.world.item.Items.COBBLESTONE) &&
             !player.isFallFlying && !player.isSwimming && player.vehicle == null && !player.isInLava &&
-            !player.isSpectator && !player.abilities.flying && player.deltaMovement.y <= JUMP_VELOCITY
+            PerkControls.allowed(player) && !player.abilities.flying && player.deltaMovement.y <= JUMP_VELOCITY
 
 
     /** 玩家碰撞箱半宽, 也是"再走这么远就会失去脚下支撑"的距离。 */

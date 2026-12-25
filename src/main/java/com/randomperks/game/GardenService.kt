@@ -40,6 +40,7 @@ object GardenService {
             if (!tool.`is`(Items.SHEARS) || p.isSpectator || !RiskPerks.has(p, HarvestPerks.Cuttings.id))
                 return@register InteractionResult.PASS
             val output = sapling(level.getBlockState(hit.blockPos).block) ?: return@register InteractionResult.PASS
+            if (!PerkControls.allowed(p)) return@register InteractionResult.FAIL
             if (p is ServerPlayer) {
                 if (!p.mayInteract(p.level(), hit.blockPos) || !p.isWithinBlockInteractionRange(hit.blockPos, 1.0))
                     return@register InteractionResult.FAIL

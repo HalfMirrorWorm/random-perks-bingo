@@ -17,7 +17,7 @@ object WaterSkipRules {
     private const val BOUNCE = 0.32
     private const val MAX_GAP = 0.36
 
-    private fun eligible(player: Player) = player.isAlive && player.isSprinting && !player.isShiftKeyDown &&
+    internal fun eligible(player: Player) = player.isSprinting && !player.isShiftKeyDown && PerkControls.allowed(player) &&
         !player.isSpectator && !player.isPassenger && !player.abilities.flying && !player.isFallFlying &&
         !player.isSwimming && !player.isAutoSpinAttack && !player.isSleeping && !player.isVisuallyCrawling
 

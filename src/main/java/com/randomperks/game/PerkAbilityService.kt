@@ -4,7 +4,6 @@ import com.randomperks.mixin.LivingEntityJumpVelocityInvoker
 import com.randomperks.state.PerkStateManager
 import net.minecraft.core.particles.ParticleTypes
 import net.minecraft.server.level.ServerPlayer
-import net.minecraft.server.level.ServerLevel
 import net.minecraft.sounds.SoundSource
 import net.minecraft.sounds.SoundEvents
 import net.minecraft.world.phys.Vec3
@@ -32,7 +31,7 @@ object PerkAbilityService {
      * 服务端验证: 持有词条 / 在空中 / 未滑翔 / 未骑乘 / 本段离地未用过。
      */
     fun handleDoubleJump(player: ServerPlayer) {
-        if (!PerkSession.isEnabled() || CombatSkills.stunned(player)) return
+        if (!PerkControls.allowed(player)) return
         if (player.onGround()) {
             clearDoubleJumpUsed(player)
             return
@@ -62,7 +61,7 @@ object PerkAbilityService {
             0.7f,
             1.3f,
         )
-        (player.level() as? ServerLevel)?.sendParticles(
+        player.level().sendParticles(
             ParticleTypes.CLOUD,
             player.x, player.y + 0.05, player.z,
             10, 0.25, 0.05, 0.25, 0.01,
@@ -79,13 +78,18 @@ object PerkAbilityService {
      * 服务端验证: 持有词条 / 在空中 / 未骑乘 / 冷却已结束 (与描述一致, 没有额外限制)。
      */
     fun handleDash(player: ServerPlayer) {
-        if (!PerkSession.isEnabled() || CombatSkills.stunned(player)) return
+        if (!PerkSession.isEnabled() || !PerkTargets.isActive(player)) return
         val state = PerkStateManager.get(player.uuid) ?: return
         if (!state.hasPerk(DashRules.PERK_ID)) return
 
         val now = player.level().getServer().tickCount.toLong()
         val readyAt = state.cooldowns[DashRules.PERK_ID] ?: 0L
-        val velocity = DashRules.velocityIfReady(player, now, readyAt) ?: return
+        val velocity = if (PerkControls.allowed(player)) DashRules.velocityIfReady(player, now, readyAt) else null
+        if (velocity == null) {
+            // 预测可能和服务器落地、骑乘或冷却状态错开，回传真实剩余时间。
+            player.connection.send(DashRules.cooldownPacket(now, readyAt))
+            return
+        }
         state.cooldowns[DashRules.PERK_ID] = now + DashRules.COOLDOWN_TICKS
         RecapService.recordTrigger(player, DashRules.PERK_ID)
         player.deltaMovement = velocity
@@ -95,7 +99,7 @@ object PerkAbilityService {
             null, player.x, player.y, player.z,
             SoundEvents.PLAYER_ATTACK_SWEEP, SoundSource.PLAYERS, 0.8f, 1.4f,
         )
-        (player.level() as? ServerLevel)?.sendParticles(
+        player.level().sendParticles(
             ParticleTypes.CLOUD,
             player.x, player.y + 0.4, player.z,
             8, 0.25, 0.15, 0.25, 0.02,

@@ -36,8 +36,7 @@ object CrawlInput {
 
     private fun acceptsInput(client: Minecraft): Boolean {
         val player = client.player ?: return false
-        return client.isWindowActive && client.gui.screen() == null && !SoulCameraClient.active &&
-            player.onGround() && CrawlService.compatible(player)
+        return client.isWindowActive && client.gui.screen() == null && CrawlService.canStart(player)
     }
 
     @JvmStatic

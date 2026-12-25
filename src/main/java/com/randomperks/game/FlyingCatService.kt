@@ -37,6 +37,7 @@ object FlyingCatService {
             if (entity !is Player || !sameTeam(player, entity)) return@register InteractionResult.PASS
             val stack = player.getItemInHand(hand)
             if (!stack.`is`(Items.FIREWORK_ROCKET) || player.isSpectator) return@register InteractionResult.PASS
+            if (!PerkControls.allowed(player)) return@register InteractionResult.PASS
             if (level.isClientSide) {
                 return@register if (ClientPerkFlags.has(PERK_ID)) InteractionResult.SUCCESS else InteractionResult.PASS
             }

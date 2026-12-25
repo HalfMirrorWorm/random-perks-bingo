@@ -51,12 +51,14 @@ object MagnetService {
         stack.get(DataComponents.CUSTOM_DATA)?.copyTag()?.getBooleanOr(KEY, false) == true
 
     @JvmStatic fun held(entity: Entity) = !entity.level().isClientSide && entity in carried
+    internal fun distance(p: ServerPlayer) = grips[p.uuid]?.takeIf {
+        it.entity.isAlive && it.entity.level() === p.level()
+    }?.distance
     internal fun range(value: Double) = value.coerceIn(2.0, RANGE)
     internal fun movable(state: BlockState, hardness: Float) = !state.isAir && hardness >= 0 &&
         !state.hasBlockEntity() && state.fluidState.isEmpty && state.isSolidRender
 
-    private fun enabled(p: ServerPlayer) = PerkTargets.isActive(p) && PerkSession.isEnabled() &&
-        !CombatSkills.stunned(p) && !SoulOutService.isSoul(p) && marked(p.mainHandItem) &&
+    private fun enabled(p: ServerPlayer) = PerkControls.allowed(p) && marked(p.mainHandItem) &&
         PerkStateManager.get(p.uuid)?.hasPerk(ArtisanPerks.Magnet.id) == true
 
     private fun available(e: Entity, p: ServerPlayer): Boolean {

@@ -17,10 +17,13 @@ object MiningProducts {
     internal fun silk(stack: ItemStack) = stack.enchantments.keySet().any { it.`is`(Enchantments.SILK_TOUCH) }
 
     /** 只改战利品与经验判定用的副本，原物品的时运、耐久和其他组件不变。 */
+    internal fun fineTouch(player: ServerPlayer, held: ItemStack) =
+        player.isShiftKeyDown && CursorSurvey.breakingFor !== player && !held.isEmpty && held.has(DataComponents.TOOL) &&
+            PerkStateManager.get(player.uuid)?.hasPerk(DelverPerks.FineTouch.id) == true
+
     @JvmStatic
     fun tool(player: ServerPlayer, held: ItemStack): ItemStack {
-        if (!player.isShiftKeyDown || CursorSurvey.breakingFor === player || held.isEmpty || !held.has(DataComponents.TOOL) ||
-            PerkStateManager.get(player.uuid)?.hasPerk(DelverPerks.FineTouch.id) != true || silk(held)) return held
+        if (!fineTouch(player, held) || silk(held)) return held
         return precise(player, held)
     }
 

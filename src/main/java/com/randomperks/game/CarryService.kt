@@ -72,11 +72,8 @@ object CarryService {
     }
 
     private fun canUse(player: Player, hand: InteractionHand): Boolean {
-        if (hand != InteractionHand.MAIN_HAND || !player.isShiftKeyDown || !player.isAlive ||
-            player.isSpectator || player.isPassenger || player.isSleeping) return false
-        if (player.level().isClientSide) return ClientPerkFlags.has(PERK_ID)
-        return player is ServerPlayer && PerkSession.isEnabled() && !SoulOutService.isSoul(player) &&
-            PerkStateManager.get(player.uuid)?.hasPerk(PERK_ID) == true
+        return hand == InteractionHand.MAIN_HAND && player.isShiftKeyDown && !player.isPassenger &&
+            PerkControls.allowed(player) && RiskPerks.has(player, PERK_ID)
     }
 
     private fun clientUse(): InteractionResult {

@@ -48,11 +48,11 @@ object FlyingAxeService {
 
     @JvmStatic
     fun canUse(player: Player, stack: ItemStack): Boolean {
-        if (!stack.`is`(ItemTags.AXES) || stack !== player.mainHandItem || player.isSpectator ||
-            (stack.nextDamageWillBreak() && !RiskPerks.infinite(player)) || !player.isAlive) return false
+        if (!stack.`is`(ItemTags.AXES) || stack !== player.mainHandItem || !PerkControls.allowed(player) ||
+            (stack.nextDamageWillBreak() && !RiskPerks.infinite(player))) return false
         val id = HunterPerks.FlyingAxe.id
         return if (player.level().isClientSide) ClientPerkFlags.has(id)
-        else player is ServerPlayer && PerkSession.isEnabled() && !busy(player) &&
+        else player is ServerPlayer && !busy(player) &&
             PerkStateManager.get(player.uuid)?.hasPerk(id) == true && player.getAttached(storage) == null
     }
 

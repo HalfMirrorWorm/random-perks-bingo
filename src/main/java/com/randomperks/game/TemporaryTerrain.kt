@@ -9,6 +9,7 @@ import com.randomperks.state.PerkStateManager
 import net.fabricmc.fabric.api.attachment.v1.AttachmentRegistry
 import net.fabricmc.fabric.api.attachment.v1.AttachmentType
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerChunkEvents
 import net.fabricmc.fabric.api.event.player.UseBlockCallback
 import net.fabricmc.fabric.api.event.player.UseItemCallback
 import net.minecraft.core.BlockPos
@@ -28,6 +29,7 @@ import net.minecraft.world.entity.projectile.throwableitemprojectile.Snowball
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
 import net.minecraft.world.item.component.CustomData
+import net.minecraft.world.level.ChunkPos
 import net.minecraft.world.level.ClipContext
 import net.minecraft.world.level.block.Block
 import net.minecraft.world.level.block.Blocks
@@ -52,7 +54,16 @@ object TemporaryTerrain {
     @JvmStatic fun marked(stack: ItemStack) = stack.`is`(Items.BARRIER) &&
         stack.get(DataComponents.CUSTOM_DATA)?.copyTag()?.getBooleanOr(MARK, false) == true
 
-    fun give(p: ServerPlayer) = PerkEffects.giveStack(p, stack(16))
+    fun give(p: ServerPlayer) {
+        forgetReturns(p)
+        PerkEffects.giveStack(p, stack(16))
+    }
+
+    fun forgetReturns(p: ServerPlayer) {
+        if (::returns.isInitialized && p.getAttached(returns) != null) p.removeAttached(returns)
+    }
+
+    internal fun pending(p: ServerPlayer) = if (::returns.isInitialized) p.getAttached(returns).orEmpty() else emptyList()
 
     private fun permitted(p: ServerPlayer, pos: BlockPos): Boolean {
         val level = p.level()
@@ -63,7 +74,7 @@ object TemporaryTerrain {
     private fun use(p: Player, hand: InteractionHand, hit: BlockHitResult?): InteractionResult {
         val item = p.getItemInHand(hand)
         if (!marked(item)) return InteractionResult.PASS
-        if (!RiskPerks.has(p, perk) || p.isSpectator || CombatSkills.stunned(p)) return InteractionResult.FAIL
+        if (!RiskPerks.has(p, perk) || !PerkControls.allowed(p)) return InteractionResult.FAIL
         if (p !is ServerPlayer) return InteractionResult.SUCCESS
         val level = p.level()
         val pos = when {
@@ -125,28 +136,61 @@ object TemporaryTerrain {
         else -> null
     }
 
+    // 附件每次变更都替换为新 Map。未到期时不逐刻遍历所有屏障和冰面。
+    private data class Schedule(val cells: Map<String, Long>, val at: Long, val waiting: Set<Long>)
+    private val schedules = java.util.WeakHashMap<ServerLevel, Schedule>()
+
+    internal fun nextCheck(deadlines: Collection<Long>, now: Long): Long =
+        deadlines.minOfOrNull { expiry ->
+            val at = kotlin.math.abs(expiry)
+            if (at <= now) now + 20 else at
+        } ?: Long.MAX_VALUE
+
     private fun expire(level: ServerLevel, reset: Boolean) {
         val current = level.getAttached(cells) ?: return
-        if (!reset && current.values.none { kotlin.math.abs(it) <= level.gameTime }) return
+        val now = level.gameTime
+        val schedule = schedules[level]
+        if (!reset && schedule != null && schedule.cells === current && now < schedule.at) return
+        if (!reset && current.values.none { kotlin.math.abs(it) <= now }) {
+            schedules[level] = Schedule(current, nextCheck(current.values, now), emptySet())
+            return
+        }
+        val waiting = mutableSetOf<Long>()
         val next = current.toMutableMap()
         for ((key, deadline) in current) {
-            if (!reset && kotlin.math.abs(deadline) > level.gameTime) continue
+            if (!reset && kotlin.math.abs(deadline) > now) continue
             val pos = BlockPos.of(key.toLong())
             if (!level.hasChunk(pos.x shr 4, pos.z shr 4)) {
+                waiting.add(ChunkPos.pack(pos))
                 if (reset) next[key] = if (deadline > 0) 1L else -1L
                 continue
             }
             val block = restore(level.getBlockState(pos).block, deadline)
             if (block == null || level.setBlockAndUpdate(pos, block.defaultBlockState())) next.remove(key)
         }
-        if (next.isEmpty()) level.removeAttached(cells)
-        else if (next != current) level.setAttached(cells, next)
+        if (next.isEmpty()) {
+            level.removeAttached(cells)
+            schedules.remove(level)
+        } else {
+            val remaining = if (next == current) current else next.also { level.setAttached(cells, it) }
+            schedules[level] = Schedule(remaining, nextCheck(remaining.values, now), waiting)
+        }
     }
 
     fun reset(server: MinecraftServer) {
         if (!::cells.isInitialized) return
         server.allLevels.forEach { expire(it, true) }
         server.playerList.players.forEach { it.removeAttached(returns) }
+    }
+
+    internal fun returnDue(p: ServerPlayer) {
+        val due = p.getAttached(returns) ?: return
+        if (!PerkTargets.isActive(p)) return
+        val now = p.level().gameTime
+        if (due.none { it <= now }) return
+        val left = due.filter { it > now }
+        if (left.isEmpty()) p.removeAttached(returns) else p.setAttached(returns, left)
+        if (RiskPerks.has(p, perk)) repeat(due.size - left.size) { PerkEffects.giveStack(p, stack(1)) }
     }
 
     fun register() {
@@ -156,18 +200,15 @@ object TemporaryTerrain {
         returns = AttachmentRegistry.create(Identifier.fromNamespaceAndPath(RandomPerksMod.MOD_ID, "step_returns")) {
             it.persistent(Codec.LONG.listOf()).copyOnDeath()
         }
+        ServerChunkEvents.CHUNK_LOAD.register { level, chunk, _ ->
+            val schedule = schedules[level] ?: return@register
+            if (chunk.pos.pack() in schedule.waiting) schedules.remove(level)
+        }
         UseBlockCallback.EVENT.register { p, _, hand, hit -> use(p, hand, hit) }
         UseItemCallback.EVENT.register { p, _, hand -> use(p, hand, null) }
         ServerTickEvents.END_SERVER_TICK.register { server ->
             for (level in server.allLevels) expire(level, false)
-            for (p in server.playerList.players) {
-                val due = p.getAttached(returns) ?: continue
-                if (!PerkTargets.isActive(p)) continue
-                val left = due.filter { it > p.level().gameTime }
-                if (left.size == due.size) continue
-                if (left.isEmpty()) p.removeAttached(returns) else p.setAttached(returns, left)
-                if (RiskPerks.has(p, perk)) repeat(due.size - left.size) { PerkEffects.giveStack(p, stack(1)) }
-            }
+            server.playerList.players.forEach(::returnDue)
         }
     }
 }

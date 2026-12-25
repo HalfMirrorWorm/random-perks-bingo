@@ -122,7 +122,7 @@ object ArtisanPerks {
         /** 随机一本**满级**附魔书: 从整个附魔注册表里抽 (宝藏附魔也在其中), 一律按该附魔的
          *  {@code max_level} 发放。诅咒不算"满级或宝藏", 排除掉。 */
         private fun grant(ctx: PerkContext) {
-            val registry = ctx.player.level().getServer().registryAccess().lookupOrThrow(Registries.ENCHANTMENT) ?: return
+            val registry = ctx.player.level().getServer().registryAccess().lookupOrThrow(Registries.ENCHANTMENT)
 
             val candidates = registry.entrySet()
                 .map { registry.wrapAsHolder(it.value) }
@@ -183,7 +183,7 @@ object ArtisanPerks {
             val stack = stackAt(player, key) ?: return
             if (stack.isEmpty) return
 
-            val registry = player.level().getServer().registryAccess().lookupOrThrow(Registries.ENCHANTMENT) ?: return
+            val registry = player.level().getServer().registryAccess().lookupOrThrow(Registries.ENCHANTMENT)
 
             // 已有附魔既不能重复给, 也不能给和它互斥的 —— 原版的互斥组只允许留一个
             // (比如"锋利"和"亡灵杀手"), 硬塞进去会得到一个原版不可能出现的组合。
@@ -666,6 +666,7 @@ object ArtisanPerks {
         override val archetype = PerkArchetype.ARTISAN
         override fun icon() = ItemStack(Items.BARRIER)
         override fun onAcquire(ctx: PerkContext) = com.randomperks.game.TemporaryTerrain.give(ctx.player)
+        override fun onRemove(ctx: PerkContext) = com.randomperks.game.TemporaryTerrain.forgetReturns(ctx.player)
     }
 
     /** 无限耐久 */

@@ -139,7 +139,7 @@ object DragonTamerService {
 
     /** 尝试骑上一只生物 (失败返回 false, 交还原版交互) */
     fun tryMount(rider: ServerPlayer, target: Entity): Boolean {
-        if (!PerkSession.isEnabled()) return false
+        if (!PerkControls.allowed(rider)) return false
         if (!PerkBoostQuery.hasDragonTamer(rider)) return false
         if (rider.isPassenger()) return false
 
@@ -173,7 +173,7 @@ object DragonTamerService {
 
     /** 骑乘时右键: 让坐骑使用能力; 返回 true 表示本次右键已被消耗 */
     fun useAbility(player: ServerPlayer): Boolean {
-        if (!PerkSession.isEnabled()) return false
+        if (!PerkControls.allowed(player)) return false
         if (!PerkBoostQuery.hasDragonTamer(player)) return false
 
         val mob = player.vehicle as? Mob ?: return false

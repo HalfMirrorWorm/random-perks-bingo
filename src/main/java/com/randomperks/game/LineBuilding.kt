@@ -44,8 +44,7 @@ object LineBuilding {
         return BuildLine(start, face.ordinal, minOf(span + 1, MAX, available.coerceAtLeast(0)))
     }
 
-    private fun enabled(p: ServerPlayer) = PerkTargets.isActive(p) && p.mayBuild() &&
-        !CombatSkills.stunned(p) && !SoulOutService.isSoul(p) &&
+    private fun enabled(p: ServerPlayer) = PerkControls.allowed(p) && p.mayBuild() &&
         PerkStateManager.get(p.uuid)?.hasPerk(ArtisanPerks.LineBuilder.id) == true
 
     @JvmStatic

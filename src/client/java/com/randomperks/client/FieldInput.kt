@@ -2,7 +2,7 @@ package com.randomperks.client
 
 import com.mojang.blaze3d.vertex.PoseStack
 import com.randomperks.game.ClientPerkFlags
-import com.randomperks.game.CombatSkills
+import com.randomperks.game.PerkControls
 import com.randomperks.game.PortalService
 import com.randomperks.network.PortalShot
 import com.randomperks.game.LineBuilding
@@ -53,9 +53,9 @@ object FieldInput {
 
     private fun canGrab(client: Minecraft): Boolean {
         val player = client.player ?: return false
-        return client.gui.screen() == null && player.isAlive && !player.isSpectator && !SoulCameraClient.active &&
+        return client.gui.screen() == null && PerkControls.allowed(player) &&
             ClientPerkFlags.has(ArtisanPerks.Magnet.id) && MagnetService.marked(player.mainHandItem) &&
-            !CombatSkills.stunned(player) && ClientPlayNetworking.canSend(MagnetAction.ID)
+            ClientPlayNetworking.canSend(MagnetAction.ID)
     }
 
     /** 原版已消费选取键的按下事件。只在此次按下时开始抓取，切换到磁力棒不会误触。 */
@@ -78,7 +78,7 @@ object FieldInput {
     @JvmStatic fun gunHeld(): Boolean {
         val mc = Minecraft.getInstance()
         val p = mc.player ?: return false
-        return mc.gui.screen() == null && !p.isSpectator && !SoulCameraClient.active &&
+        return mc.gui.screen() == null && PerkControls.allowed(p) &&
             PortalService.marked(p.mainHandItem)
     }
 
@@ -101,7 +101,7 @@ object FieldInput {
         if (amount == 0.0) return false
         val client = Minecraft.getInstance()
         val p = client.player ?: return false
-        if (!grabbing && client.gui.screen() == null && p.isShiftKeyDown && Exploration.usingAtlas(p) &&
+        if (!grabbing && client.gui.screen() == null && p.isShiftKeyDown && Exploration.usingAtlas(p) && PerkControls.allowed(p) &&
             ClientPlayNetworking.canSend(AtlasScroll.ID)) {
             ClientPlayNetworking.send(AtlasScroll(amount > 0))
             return true
@@ -120,8 +120,8 @@ object FieldInput {
         if (drag != null || capturing()) return true
         val p = client.player ?: return false
         val level = client.level ?: return false
-        if (!ClientPerkFlags.has(ArtisanPerks.LineBuilder.id) || p.isSpectator || !p.mayBuild() ||
-            p.isShiftKeyDown || p.isUsingItem || CombatSkills.stunned(p) ||
+        if (!ClientPerkFlags.has(ArtisanPerks.LineBuilder.id) || !PerkControls.allowed(p) || !p.mayBuild() ||
+            p.isShiftKeyDown || p.isUsingItem ||
             !ClientPlayNetworking.canSend(BuildLine.ID)) return false
         val block = LineBuilding.block(p.mainHandItem) ?: return false
         if (block === Blocks.CRAFTING_TABLE && ClientPerkFlags.has(ArtisanPerks.PortableCrafting.id)) return false
@@ -139,7 +139,7 @@ object FieldInput {
     private fun tick(client: Minecraft) {
         val p = client.player
         val level = client.level
-        if (p == null || level == null || client.gui.screen() != null || !p.isAlive || CombatSkills.stunned(p)) {
+        if (p == null || level == null || client.gui.screen() != null || !PerkControls.allowed(p)) {
             if (grabbing && p != null) send(MagnetAction.DROP)
             clear()
             return

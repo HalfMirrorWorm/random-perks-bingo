@@ -26,7 +26,7 @@ object MultitaskService {
     private val active = mutableMapOf<ServerPlayer, Use>()
     private var acting: ServerPlayer? = null
 
-    @JvmStatic fun enabled(p: Player) = RiskPerks.has(p, id) && !p.isSpectator && !CombatSkills.stunned(p)
+    @JvmStatic fun enabled(p: Player) = RiskPerks.has(p, id) && PerkControls.allowed(p)
     @JvmStatic fun slowed(p: Player) = RiskPerks.has(p, id) && !(if (p.level().isClientSide)
         ClientPerkFlags.isDownsideSuppressed(id) else p is ServerPlayer && PerkDownsideSuppression.isSuppressed(p, id))
     internal fun progress(tick: Int) = tick % 4 != 0
@@ -38,15 +38,20 @@ object MultitaskService {
             stack.has(DataComponents.CONSUMABLE)
     }
 
+    internal fun canStartOffhand(p: ServerPlayer): Boolean {
+        val item = p.offhandItem
+        if (!supported(item) || p.cooldowns.isOnCooldown(item)) return false
+        if (item.get(DataComponents.CONSUMABLE)?.canConsume(p, item) == false) return false
+        if ((item.`is`(Items.BOW) || item.`is`(Items.CROSSBOW)) && p.getProjectile(item).isEmpty && !p.hasInfiniteMaterials()) return false
+        if (item.`is`(Items.TRIDENT) && item.nextDamageWillBreak()) return false
+        return item.getUseDuration(p) > 0
+    }
+
     @JvmStatic fun start(p: ServerPlayer) {
         if (!enabled(p) || !p.isUsingItem || p.usedItemHand != InteractionHand.MAIN_HAND || p in active) return
+        if (!canStartOffhand(p)) return
         val item = p.offhandItem
-        if (!supported(item) || p.cooldowns.isOnCooldown(item)) return
-        if (item.get(DataComponents.CONSUMABLE)?.canConsume(p, item) == false) return
-        if ((item.`is`(Items.BOW) || item.`is`(Items.CROSSBOW)) && p.getProjectile(item).isEmpty && !p.hasInfiniteMaterials()) return
-        if (item.`is`(Items.TRIDENT) && item.nextDamageWillBreak()) return
-        val duration = item.getUseDuration(p)
-        if (duration > 0) active[p] = Use(item, duration)
+        active[p] = Use(item, item.getUseDuration(p))
     }
 
     @JvmStatic fun stop(p: ServerPlayer) { active.remove(p) }
@@ -58,6 +63,8 @@ object MultitaskService {
     private fun valid(p: ServerPlayer, use: Use) = enabled(p) && p.isAlive &&
         sameUse(use.stack, p.offhandItem, p.isUsingItem && p.usedItemHand == InteractionHand.MAIN_HAND,
             p.cooldowns.isOnCooldown(use.stack))
+
+    internal fun simultaneous(p: ServerPlayer) = active[p]?.let { valid(p, it) } == true
 
     @JvmStatic fun shield(user: LivingEntity): ItemStack? {
         if (user !is Player || !user.isUsingItem || user.usedItemHand != InteractionHand.MAIN_HAND ||

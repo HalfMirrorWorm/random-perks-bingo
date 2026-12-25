@@ -11,7 +11,7 @@ object TerrainMovement {
         player.isLocalPlayer && ClientPerkFlags.has(id)
     else PerkStateManager.get(player.uuid)?.hasPerk(id) == true
 
-    private fun eligible(player: Player) = player.isAlive && !player.isSpectator && !player.isPassenger &&
+    internal fun eligible(player: Player) = PerkControls.allowed(player) && !player.isPassenger &&
         !player.abilities.flying && !player.isFallFlying && !player.isSwimming && !player.isSleeping &&
         !player.isAutoSpinAttack && !player.isVisuallyCrawling
 

@@ -91,8 +91,7 @@ object PortalService {
     }
 
     fun shoot(p: ServerPlayer, action: Int) {
-        if (!PerkTargets.isActive(p) || CombatSkills.stunned(p) || SoulOutService.isSoul(p) ||
-            !marked(p.mainHandItem) || !RiskPerks.has(p, perk)) return
+        if (!PerkControls.allowed(p) || !marked(p.mainHandItem) || !RiskPerks.has(p, perk)) return
         if (action == PortalShot.CLEAR && p.isShiftKeyDown) {
             clear(p.uuid)
             p.sendSystemMessage(Component.translatable("random-perks-bingo.gates.cleared"), true)
