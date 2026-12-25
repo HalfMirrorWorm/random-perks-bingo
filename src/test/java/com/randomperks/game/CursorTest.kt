@@ -348,4 +348,60 @@ class CursorTest {
         card.options.goal = BingoGoal.Items(5)
         assertEquals(2, cursorBoard(card, team).priority[Items.STONE])
     }
+
+    @Test fun `one of an item group picks only one attainable result and honors hidden tiles`() {
+        val choices = setOf("bucket", "apple")
+        val group = BingoObjective.SomeOfEntry("any", ObjectiveData.OneOf(emptySet()), choices, 1, 2)
+        val objectives = choices.associateWith { BingoObjective.ItemEntry(it, ObjectiveData.Item("minecraft:$it"), 1) }
+        val card = BingoCard(entries = List(25) { BingoCardEntry("any", null, null) },
+            objectives = objectives + ("any" to group), options = BingoCardOptions())
+        val team = BingoTeam("pink", TextFactoryImpl().literal("pink"), state = TeamState.Playing(card.id))
+        card.options.isHiddenItemsMode = true
+        assertTrue(cursorBoard(card, team).goals.isEmpty())
+        group.teamsSeen.add(team.key)
+        val board = cursorBoard(card, team)
+        val planner = CursorPlanner(recipes())
+        val inv = listOf(ItemStack(Items.IRON_INGOT, 3))
+        val src = listOf(Supply(Items.APPLE, 1, 2, pickup = true))
+        fun plan(items: List<ItemStack>, active: List<Work> = emptyList()) =
+            planner.assign(items, 0, board.goals, src, active, 5, board.priority, board)
+        val first = plan(inv)
+        assertSame(Items.APPLE, first.single().goal)
+        assertTrue(plan(inv, first).isEmpty())
+        assertTrue(plan(inv + ItemStack(Items.APPLE)).isEmpty())
+        assertSame(Items.BUCKET, planner.assign(inv, 0, board.goals, emptyList(), emptyList(), 5,
+            board.priority, board).single().goal)
+        group.teamsAchieved[team.key] = Instant.EPOCH
+        assertTrue(cursorBoard(card, team).goals.isEmpty())
+    }
+
+    @Test fun `filling a bucket first prepares a real container and waits for it`() {
+        val planner = CursorPlanner(recipes())
+        val source = Supply(Items.MILK_BUCKET, 1, 10, spend = mapOf(Items.BUCKET to 1))
+        val ingots = listOf(ItemStack(Items.IRON_INGOT, 3))
+        fun plan(inv: List<ItemStack>, active: List<Work> = emptyList()) =
+            planner.assign(inv, 0, mapOf(Items.MILK_BUCKET to 1), listOf(source), active, 5)
+        val batch = plan(ingots)
+        assertSame(Items.BUCKET, batch.single().item)
+        assertTrue(plan(ingots, batch).isEmpty())
+        assertTrue(plan(emptyList()).isEmpty())
+        assertEquals(source, plan(listOf(ItemStack(Items.BUCKET))).single().supply)
+    }
+
+    @Test fun `a missing pick is made for reachable goals only and never double booked`() {
+        val book = CraftingRecipe.CraftingBookInfo(CraftingBookCategory.MISC, "")
+        val recipe = ShapelessRecipe(Recipe.CommonInfo(true), book, ItemStackTemplate(Items.WOODEN_PICKAXE),
+            List(3) { Ingredient.of(Items.OAK_PLANKS) } + List(2) { Ingredient.of(Items.STICK) })
+        val planner = CursorPlanner(CursorRecipes(sequenceOf(recipe)))
+        val inventory = listOf(ItemStack(Items.OAK_PLANKS, 3), ItemStack(Items.STICK, 2)) + List(5) { ItemStack.EMPTY }
+        fun plan(goal: Item, active: List<Work> = emptyList(), sources: List<Supply> = emptyList()) =
+            planner.assign(inventory, 0, mapOf(goal to 1), sources, active, 5,
+                missingTools = mapOf(Items.COAL to Items.WOODEN_PICKAXE))
+        assertTrue(plan(Items.APPLE).isEmpty())
+        val job = plan(Items.COAL).single()
+        assertSame(Items.WOODEN_PICKAXE, job.item)
+        assertSame(Items.COAL, job.goal)
+        assertTrue(plan(Items.COAL, listOf(job)).isEmpty())
+        assertSame(Items.COAL, plan(Items.COAL, sources = listOf(Supply(Items.COAL, 1, 1))).single().item)
+    }
 }

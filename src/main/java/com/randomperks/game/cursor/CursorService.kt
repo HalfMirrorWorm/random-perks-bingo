@@ -77,8 +77,8 @@ object CursorService {
                 }
                 val crew = crews[player.uuid]?.takeIf { it.level === player.level() && it.cardId == card.id }
                     ?: CursorCrew(player.level(), card.id, checkNotNull(recipes)).also {
-                            crews.put(player.uuid, it)?.cancel(player)
-                        }
+                        crews.put(player.uuid, it)?.cancel(player)
+                    }
                 val claimed = occupied.getOrPut(crew.level) { hashSetOf() }
                 val flights = crew.tick(player, { cursorBoard(card, team) }, claimed) ?: continue
                 claimed.addAll(crew.claims())

@@ -30,6 +30,7 @@ internal class CursorCrew(val level: ServerLevel, val cardId: UUID, recipes: Cur
     private val denied = mutableMapOf<Any, Long>()
     private var heat = 0
     private var nextDispatch = 0L
+    private var nextGuard = 0L
     private var idle = false
 
     private data class Job(val flight: CursorFlight, val end: Long, val target: Target? = null, val work: Work? = null)
@@ -39,7 +40,7 @@ internal class CursorCrew(val level: ServerLevel, val cardId: UUID, recipes: Cur
 
     private fun returning(p: ServerPlayer, target: Target, icon: Item = Items.AIR): Job {
         val at = target.location(p)
-        val time = travel(p, at)
+        val time = travel(p, at).coerceAtLeast(if (icon === Items.AIR) 4 else 8)
         return Job(CursorFlight(at, 0, Item.getId(icon), level.gameTime, time, true, target.task), level.gameTime + time)
     }
 
@@ -72,6 +73,14 @@ internal class CursorCrew(val level: ServerLevel, val cardId: UUID, recipes: Cur
     private lateinit var currentBoard: CursorBoard
     fun tick(p: ServerPlayer, readBoard: () -> CursorBoard, occupied: Set<Any>): List<CursorFlight?>? {
         val now = level.gameTime
+        // 平时只检查身边的直接威胁，不为守卫提高整张棋盘和配方的计算频率。
+        if (now < nextDispatch && now >= nextGuard) {
+            nextGuard = now + 4
+            if (level.getEntitiesOfClass(Mob::class.java, p.boundingBox.inflate(12.0)) { mob ->
+                    (mob.target === p || mob is Creeper && mob.distanceToSqr(p) < 36) &&
+                        slots.none { it?.target?.entity === mob } && CursorActions.hostile(p, mob)
+                }.isNotEmpty()) nextDispatch = now
+        }
         if (!::currentBoard.isInitialized || now >= nextDispatch || slots.any { it != null && it.end <= now })
             currentBoard = readBoard()
         val board = currentBoard
@@ -92,7 +101,8 @@ internal class CursorCrew(val level: ServerLevel, val cardId: UUID, recipes: Cur
             val needed = when {
                 work == null -> true
                 work.spare -> CursorReserves.needed(inventory(p), work.item)
-                else -> count(p, work.goal) < (board.goals[work.goal] ?: 0)
+                else -> board.needed(work.goal) { count(p, it) } &&
+                    (work.support == null || count(p, work.support) == 0)
             }
             val valid = needed &&
                 target.entity?.let { it.isAlive && it.level() === level && it.distanceToSqr(p) <= CursorSurvey.RANGE_SQR } != false &&
@@ -109,12 +119,25 @@ internal class CursorCrew(val level: ServerLevel, val cardId: UUID, recipes: Cur
             if (icon == null) work?.supply?.let { denied[it.key] = now + 60 }
             else if (work != null && !work.spare && count(p, work.goal) >= board.goals.getValue(work.goal)) {
                 RecapService.recordTrigger(p, CursorService.ID)
+                com.randomperks.RandomPerksMod.logger.info("[RandomPerks] Cursor delivered {} for {} via {}",
+                    work.goal, p.scoreboardName, target.task)
+            }
+            // 命中后留在敌人身边继续攻击，不在每次挥击之间飞回主人身边。
+            val mob = target.entity as? Mob
+            if (icon != null && mob != null && mob.isAlive &&
+                (target.task == CursorTask.FIGHT || target.task == CursorTask.HUNT) &&
+                slots.none { it !== job && it?.target?.entity === mob && it.end <= now + 10 }) {
+                slots[i] = job.copy(flight = job.flight.copy(destination = mob.position(),
+                    start = now - 1, travel = 1, duration = 10), end = now + 10)
+                changed = true
+                continue
             }
             slots[i] = returning(p, target, icon ?: Items.AIR)
             changed = true
         }
         if (now >= nextDispatch) {
-            nextDispatch = now + if (idle) 15 else 10
+            nextGuard = now + 4
+            nextDispatch = now + if (idle) 12 else 8
             denied.entries.removeIf { it.value <= now }
             assign(p, board, occupied)
             idle = slots.none { it?.target != null }
@@ -170,7 +193,7 @@ internal class CursorCrew(val level: ServerLevel, val cardId: UUID, recipes: Cur
         if (offers != null && board.goals.isNotEmpty()) {
             val jobs = slots.mapNotNull { it?.work }
             val work = planner.assign(inventory(p), heat, board.goals, offers.targets.keys.toList(),
-                jobs, slots.indices.count(::available), board.priority)
+                jobs, slots.indices.count(::available), board.priority, board, offers.missingTools)
             for (task in work) {
                 val target = task.supply?.let { offers.targets[it] } ?: task.make?.let {
                     if (it.cooking) Target(CursorTask.SMELT, Items.FURNACE, it.duration)

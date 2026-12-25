@@ -2,6 +2,7 @@ package com.randomperks.game.cursor
 
 import net.minecraft.world.item.Item
 import net.minecraft.world.item.ItemStack
+import net.minecraft.world.item.Items
 
 /** 一次可执行动作。key 是实际方块坐标或实体 UUID，而非产物类型。 */
 internal data class Supply(
@@ -11,7 +12,7 @@ internal data class Supply(
 internal data class Work(
     val goal: Item, val item: Item, val supply: Supply? = null, val make: CursorRecipes.Formula? = null,
     val inputs: List<Item?> = emptyList(), val fees: Map<Item, Int> = emptyMap(),
-    val spare: Boolean = false,
+    val spare: Boolean = false, val support: Item? = null,
 ) {
     val amount get() = make?.outputCount ?: supply?.quantity ?: 1
     val kind get() = when {
@@ -72,6 +73,15 @@ internal class CursorPlanner(private val recipes: CursorRecipes) {
                 stock.promise(item, -1)
                 stock.jobs.add(work)
                 return stock
+            }
+            // 先做空桶，下一轮重查液体或动物。不能把在途的桶当成已经装好的成品。
+            if (item === goal && item !== Items.BUCKET && supplies[item]?.any {
+                    it.key !in stock.taken && it.spend[Items.BUCKET] == 1
+                } == true) {
+                path.add(item)
+                try {
+                    return request(Items.BUCKET, stock)
+                } finally { path.remove(item) }
             }
             // 已派出去取的矿石或正在加工的这一批耗尽后，下轮按真实产量再派。
             if (path.size >= 5) return null
@@ -154,9 +164,11 @@ internal class CursorPlanner(private val recipes: CursorRecipes) {
         }
     }
 
+    @JvmOverloads
     fun assign(
         inventory: List<ItemStack>, heat: Int, goals: Map<Item, Int>, sources: List<Supply>,
         active: List<Work>, capacity: Int, priority: Map<Item, Int> = emptyMap(),
+        board: CursorBoard = CursorBoard(goals, priority), missingTools: Map<Item, Item> = emptyMap(),
     ): List<Work> {
         if (capacity <= 0 || goals.isEmpty()) return emptyList()
         val byItem = sources.sortedBy { it.cost }.groupBy { it.item }
@@ -167,9 +179,15 @@ internal class CursorPlanner(private val recipes: CursorRecipes) {
             if (counts[i] > 0) stock.hand[item] = (stock.hand[item] ?: 0) + counts[i]
         }
         active.forEach(stock::book)
-        val remaining = goals.mapValues { (item, n) ->
-            n - inventory.sumOf { if (it.item === item) it.count else 0 }
-        }.filterValues { it > 0 }
+        val held = inventory.filterNot { it.isEmpty }.groupingBy { it.item }
+            .fold(0) { sum, stack -> sum + stack.count }
+        val chosen = active.filterNot { it.spare }.mapTo(hashSetOf()) { it.goal }
+        fun eligible(goal: Item) = goal in board.direct || board.alternatives.none { group ->
+            goal in group && group.any { it !== goal && it in chosen }
+        }
+        val remaining = goals.filterKeys { goal ->
+            eligible(goal) && board.needed(goal) { held[it] ?: 0 }
+        }.mapValues { (item, n) -> n - (held[item] ?: 0) }
         fun propose(goal: Item, limit: Int): List<Work> {
             val search = Search(recipes, goal, byItem)
             var sim = stock.fork()
@@ -192,9 +210,37 @@ internal class CursorPlanner(private val recipes: CursorRecipes) {
         return buildList {
             for ((goal, _) in ranked) {
                 if (size == capacity) break
+                if (!eligible(goal)) continue
                 for (work in propose(goal, capacity - size)) {
                     stock.book(work)
+                    chosen.add(goal)
                     add(work)
+                }
+            }
+            if (size == capacity || missingTools.isEmpty() || active.any { it.support != null } ||
+                inventory.count { it.isEmpty } < 3) return@buildList
+
+            // 仅在假设有镐就能推进某一格时，才投入木材。预演的矿点永远不直接交给执行器。
+            val simulated = byItem.toMutableMap()
+            for (item in missingTools.keys) simulated.putIfAbsent(item, listOf(Supply(item, item, 1000)))
+            for (goal in remaining.keys.sortedByDescending { priority[it] ?: 0 }) {
+                if (!eligible(goal) || goal in chosen) continue
+                val trial = Search(recipes, goal, simulated).request(goal, stock.fork().apply { future.clear() }) ?: continue
+                val pick = trial.jobs.firstNotNullOfOrNull { step ->
+                    if (step.supply?.key === step.item) missingTools[step.item] else null
+                } ?: continue
+                if (pick in held || pick in chosen || goal === pick) continue
+                // 背包或附近已有石料时直接做石镐。否则先做木镐，再用它挖石头。
+                fun prepare(tool: Item): List<Work>? {
+                    if (tool in held || tool in chosen) return null
+                    val plan = Search(recipes, goal, byItem).request(tool, stock.fork().apply { future.clear() })
+                    return plan?.jobs?.takeIf { it.isNotEmpty() }?.map { it.copy(support = tool) }
+                }
+                val batch = prepare(pick) ?: if (pick == Items.STONE_PICKAXE &&
+                    missingTools[Items.COBBLESTONE] == Items.WOODEN_PICKAXE) prepare(Items.WOODEN_PICKAXE) else null
+                if (batch != null) {
+                    addAll(batch.take(capacity - size))
+                    break
                 }
             }
         }

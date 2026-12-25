@@ -70,12 +70,17 @@ object CursorRenderer {
                     flight.task == CursorTask.SMELT || flight.task == CursorTask.RECYCLE)
                 val fighting = flight?.task == CursorTask.FIGHT || flight?.task == CursorTask.HUNT
                 val side = if (i % 2 == 0) -1.0 else 1.0
-                // 第一人称让两只指针停靠在视野边缘，其余指针在身侧和身后浮动。
-                val home = if (first && (i < 2 || crafting)) {
-                    val forward = Vec3.directionFromRotation(0f, camera.yRot)
-                    val radius = (if (crafting) 1.23 else 1.40) + 0.08 * cos(angle)
-                    camera.pos.add(forward.scale(1.74)).add(side * forward.z * radius,
-                        if (crafting) 0.65 - i * 0.3 + bob else -0.48 + bob, -side * forward.x * radius)
+                // 来料与成品从两侧交付。转头俯视时仍能看到结果，停工时不遮挡准星。
+                val carrying = flight?.returning == true && flight.icon > 0
+                val making = flight?.task == CursorTask.MAKE || flight?.task == CursorTask.SMELT ||
+                    flight?.task == CursorTask.RECYCLE
+                val home = if (first && (i < 2 || crafting || carrying)) {
+                    val forward = Vec3.directionFromRotation(camera.xRot, camera.yRot)
+                    val right = Vec3.directionFromRotation(0f, camera.yRot + 90f)
+                    val up = Vec3.directionFromRotation(camera.xRot - 90f, camera.yRot)
+                    val radius = (if (crafting || carrying) 1.18 else 1.40) + 0.06 * cos(angle)
+                    camera.pos.add(forward.scale(1.74)).add(right.scale(-side * radius))
+                        .add(up.scale(if (crafting || carrying) 0.53 - i * 0.29 + bob else -0.55 + bob))
                 } else if (first) {
                     val forward = Vec3.directionFromRotation(0f, camera.yRot)
                     val offset = (i - 3) * 1.2
@@ -87,14 +92,14 @@ object CursorRenderer {
                     target != null && fighting -> target.getPosition(partial).add(
                         cos(angle * 3) * 0.72, target.bbHeight * 0.65, sin(angle * 3) * 0.72)
                     target != null -> target.getPosition(partial).add(0.0, target.bbHeight + 0.22, 0.0)
-                    crafting -> home
+                    crafting || making && carrying -> home
                     else -> flight.destination.add(0.0, 0.58, 0.0)
                 }
                 fun point(t: Double): Vec3 {
                     if (flight == null) return home
                     val u = ((t - flight.start) / flight.travel).coerceIn(0.0, 1.0)
-                    val f = if (flight.returning) 1 - u else u
-                    val arc = sin(PI * f)
+                    val f = if (carrying) 1 - (u * 1.6).coerceAtMost(1.0) else if (flight.returning) 1 - u else u
+                    val arc = if (making) 0.0 else sin(PI * f)
                     val strike = if (!flight.returning && fighting && u >= 1) {
                         val action = ((t - flight.start - flight.travel) / flight.duration.coerceAtLeast(1)).coerceIn(0.0, 1.0)
                         sin(PI * action * action) * 0.64
@@ -116,7 +121,7 @@ object CursorRenderer {
                 if (!crafting) pose.rotateDegrees(Axis.ZP, (sin(time * 0.08 + i) * 10).toFloat())
                 val moving = flight != null && time - flight.start in 0.0..flight.travel.toDouble()
                 val trail = if (moving) List(5) { poseAt(point(time - (it + 1) * 0.45)) } else emptyList()
-                val icon = flight?.icon ?: 0
+                val icon = if (crafting && flight.product > 0) flight.product else flight?.icon ?: 0
                 val model = if (icon > 0) ItemStackRenderState().also {
                     client.itemModelResolver.updateForLiving(it, ItemStack(Item.byId(icon)), ItemDisplayContext.NONE, owner)
                 } else null
@@ -128,7 +133,8 @@ object CursorRenderer {
                         else -> 46
                     }
                     rotateDegrees(Axis.ZP, (sin(time * 0.72) * swing).toFloat())
-                    scale(10f, 10f, 10f)
+                    val size = if (carrying) 14f else 10f
+                    scale(size, size, size)
                 }
                 val progress = if (crafting)
                     ((time - flight.start - flight.travel) / maxOf(1, flight.duration)).coerceIn(0.0, 1.0).toFloat() else -1f

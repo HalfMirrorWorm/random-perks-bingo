@@ -28,6 +28,8 @@ internal class CursorSurvey {
     private var origin = BlockPos.ZERO
     private var sections = emptyList<BlockPos>().iterator()
     private val found = mutableMapOf<BlockState, MutableList<BlockPos>>()
+    private val woodPick = ItemStack(Items.WOODEN_PICKAXE)
+    private val stonePick = ItemStack(Items.STONE_PICKAXE)
     private var lastScan = 0L
     private val products = mutableMapOf<Item, Item>()
 
@@ -82,7 +84,7 @@ internal class CursorSurvey {
         fun matches(current: BlockState) = current === state || use == Use.BRUSH && current.block === state.block
     }
 
-    fun candidates(player: ServerPlayer, ignored: Set<Any>, tools: List<ItemStack>, emit: (Item, Site) -> Unit) {
+    fun candidates(player: ServerPlayer, ignored: Set<Any>, tools: List<ItemStack>, missingTools: MutableMap<Item, Item>, emit: (Item, Site) -> Unit) {
         if (!player.mayBuild()) return
         val perks = PerkStateManager.get(player.uuid) ?: return
         val equivalent = EquivalentTools.enabled(player)
@@ -108,6 +110,21 @@ internal class CursorSurvey {
             } else null
             positions.removeIf { pos -> !level.hasChunk(pos.x shr 4, pos.z shr 4) ||
                 level.getBlockState(pos) !== state || pos.distToCenterSqr(player.position()) > RANGE_SQR }
+            if (drop != null && normal == null && state.requiresCorrectToolForDrops() &&
+                positions.any { it !in ignored && accessible(player, it) }) {
+                val required = when {
+                    woodPick.isCorrectToolForDrops(state) -> Items.WOODEN_PICKAXE
+                    stonePick.isCorrectToolForDrops(state) -> Items.STONE_PICKAXE
+                    else -> null
+                }
+                if (required != null) {
+                    missingTools[drop] = required
+                    if (smelt) {
+                        val product = products.getOrPut(drop) { MiningProducts.product(level, drop) ?: Items.AIR }
+                        if (product !== Items.AIR) missingTools[product] = required
+                    }
+                }
+            }
             for (pos in positions) {
                 if (pos in ignored || !accessible(player, pos)) continue
                 fun offer(item: Item?, use: Use, using: Item, ticks: Int = 8) {

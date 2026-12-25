@@ -19,6 +19,7 @@ internal class CursorOffers(
     private val player: ServerPlayer, private val board: CursorBoard, tools: List<ItemStack>,
     survey: CursorSurvey, ignored: Set<Any>, engaged: Set<Int>, mobs: List<Mob>,
 ) {
+    val missingTools = mutableMapOf<Item, Item>()
     val targets = linkedMapOf<Supply, Target>()
     private val inventory = player.inventory.nonEquipmentItems
 
@@ -42,7 +43,7 @@ internal class CursorOffers(
             if (drop.id in engaged || !room && player.inventory.getSlotWithRemainingSpace(drop.item) < 0) continue
             add(drop.item.item, drop.uuid, Target(CursorTask.PICKUP, drop.item.item, 1, entity = drop), -64, drop.item.count)
         }
-        survey.candidates(player, ignored, tools) { item, site ->
+        survey.candidates(player, ignored, tools, missingTools) { item, site ->
             val task = when (site.use) {
                 Use.MINE, Use.SILK, Use.SMELT, Use.SLICE ->
                     if (site.state.requiresCorrectToolForDrops() || PerkBoostQuery.isOreBlock(site.state))
@@ -73,7 +74,7 @@ internal class CursorOffers(
         // 袋装鱼需要水桶。只有实际缺水桶且存在相应鱼类时，才允许先去打水。
         val bucketFish = targets.keys.filter { it.item in board.goals && Items.WATER_BUCKET in it.spend }
         if (bucketFish.isNotEmpty() && tools.none { it.`is`(Items.WATER_BUCKET) }) {
-            val water = targets.entries.firstOrNull { it.key.item === Items.WATER_BUCKET }
+            val water = targets.entries.firstOrNull { it.value.site?.use == Use.WATER }
             if (water != null) for (fish in bucketFish)
                 add(fish.item, water.key.key, water.value, spend = water.key.spend)
         }
