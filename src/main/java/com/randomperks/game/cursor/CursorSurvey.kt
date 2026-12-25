@@ -35,6 +35,9 @@ internal class CursorSurvey {
     private val stripped = mutableMapOf<BlockPos, Pair<BlockState, Long>>()
     fun rememberStripped(pos: BlockPos, state: BlockState, now: Long) {
         stripped[pos] = state to (now + 200)
+        // 去皮改变方块状态，直接更新此点，不必等下一轮区段扫描。
+        val sites = found.getOrPut(state) { mutableListOf() }
+        if (pos !in sites) sites.add(pos)
     }
     private val products = mutableMapOf<Item, Item>()
     private val recent = arrayOfNulls<Pair<BlockPos, Long>>(CursorFlight.COUNT)
@@ -204,10 +207,21 @@ internal class CursorSurvey {
                     offer(GardenService.sapling(block), Use.CUT, Items.SHEARS)
                 if (sword != null && perks.hasPerk(HarvestPerks.FruitNinja.id))
                     offer(GardenService.fruit(block), Use.SLICE, sword.item, time(sword))
-                if (axe != null && state.`is`(BlockTags.LOGS)) {
+                if (state.`is`(BlockTags.LOGS) && pos !in stripped) {
                     val id = BuiltInRegistries.BLOCK.getKey(block)
-                    offer(BuiltInRegistries.ITEM.getOptional(Identifier.fromNamespaceAndPath(id.namespace,
-                        "stripped_" + id.path)).orElse(null), Use.STRIP, axe.item)
+                    val bark = BuiltInRegistries.ITEM.getOptional(Identifier.fromNamespaceAndPath(id.namespace,
+                        "stripped_" + id.path)).orElse(null)
+                    if (bark != null) {
+                        if (axe == null) missingTools[bark] = Items.WOODEN_AXE
+                        else offer(bark, Use.STRIP, axe.item)
+                    }
+                }
+                if (decaying(state)) {
+                    // 仅尝试原本即将自然消失的叶子，产物取决于真实掉落。
+                    if (block === Blocks.OAK_LEAVES || block === Blocks.DARK_OAK_LEAVES)
+                        offer(Items.APPLE, Use.MINE, Items.AIR, 12)
+                    if (!shears || !perks.hasPerk(HarvestPerks.Cuttings.id))
+                        offer(GardenService.sapling(block), Use.MINE, Items.AIR, 12)
                 }
                 when {
                     block === Blocks.POWDER_SNOW -> offer(Items.POWDER_SNOW_BUCKET, Use.POWDER, Items.BUCKET)
@@ -287,6 +301,9 @@ internal class CursorSurvey {
             Blocks.POTATOES -> Items.POTATO
             else -> null
         }
+        internal fun decaying(state: BlockState) = state.block is net.minecraft.world.level.block.LeavesBlock &&
+            !state.getValue(BlockStateProperties.PERSISTENT) && state.getValue(BlockStateProperties.DISTANCE) == 7
+
         private val interactive by lazy { setOf(Blocks.SHORT_GRASS, Blocks.TALL_GRASS, Blocks.FERN, Blocks.LARGE_FERN,
             Blocks.SEAGRASS, Blocks.TALL_SEAGRASS, Blocks.GLOW_LICHEN, Blocks.NETHER_SPROUTS, Blocks.SWEET_BERRY_BUSH,
             Blocks.CAVE_VINES, Blocks.CAVE_VINES_PLANT, Blocks.POWDER_SNOW, Blocks.MUSHROOM_STEM) }

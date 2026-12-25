@@ -55,6 +55,7 @@ internal class CursorPlanner(private val recipes: CursorRecipes) {
     ) {
         var budget = 128
         private val path = mutableSetOf<Item>()
+        private val copperGoal = goal in CursorCopper.outputs
         private fun source(item: Item, stock: Stock) = supplies[item]?.firstOrNull { option ->
             option.key !in stock.taken && option.spend.all { (i, n) -> (stock.hand[i] ?: 0) >= n && i !in path }
         }
@@ -87,12 +88,15 @@ internal class CursorPlanner(private val recipes: CursorRecipes) {
                 } finally { path.remove(item) }
             }
             // 已派出去取的矿石或正在加工的这一批耗尽后，下轮按真实产量再派。
-            if (path.size >= 5) return null
+            // 氧化最多三级，不挤占原有的五层合成深度。
+            if (path.size >= 5 && (!copperGoal || path.size >= 8 ||
+                    path.count { it !in CursorCopper.outputs } >= 5)) return null
             val formulas = recipes.byOutput[item] ?: return null
             path.add(item)
             try {
                 val candidates = mutableListOf<Triple<List<List<Item>>, Stock, Int>>()
                 for (formula in formulas) {
+                    if (formula.oxidation && !copperGoal) continue
                     if (--budget < 0) break
                     val next = stock.fork()
                     val inputs = MutableList<Item?>(formula.slots.size) { null }
@@ -135,7 +139,9 @@ internal class CursorPlanner(private val recipes: CursorRecipes) {
                         next.promise(item, formula.outputCount - 1)
                         return next
                     }
-                    candidates.add(Triple(missing, next, formula.outputCount))
+                    // 现有原料足够时直接合成或切石。否则优先沿同一制品逐级加工。
+                    val candidate = Triple(missing, next, formula.outputCount)
+                    if (formula.oxidation) candidates.add(0, candidate) else candidates.add(candidate)
                 }
                 for ((missing, start, outputCount) in candidates.sortedBy { (groups, _) ->
                     groups.distinct().count { choices -> choices.none { it in supplies || (stock.future[it] ?: 0) > 0 } }
@@ -188,15 +194,16 @@ internal class CursorPlanner(private val recipes: CursorRecipes) {
         fun eligible(goal: Item) = goal in board.direct || board.alternatives.none { group ->
             goal in group && group.any { it !== goal && it in chosen }
         }
+        val weathering = active.filter { it.make?.oxidation == true }.groupingBy { it.goal }.eachCount()
         val remaining = goals.filterKeys { goal ->
             eligible(goal) && board.needed(goal) { held[it] ?: 0 }
-        }.mapValues { (item, n) -> n - (held[item] ?: 0) }
+        }.mapValues { (item, n) -> n - (held[item] ?: 0) - (weathering[item] ?: 0) }.filterValues { it > 0 }
         fun propose(goal: Item, limit: Int): List<Work> {
             val search = Search(recipes, goal, byItem)
             var sim = stock.fork()
             // 已在途的资源仅抵扣其所属目标的缺口。别的格子不能把同一份收获再算一次。
             sim.future.clear()
-            for (job in active) if (job.goal === goal) sim.promise(job.item, job.amount)
+            for (job in active) if (job.goal === goal && job.make?.oxidation != true) sim.promise(job.item, job.amount)
             repeat(minOf(limit, remaining.getValue(goal))) {
                 if (sim.jobs.size >= limit) return sim.jobs.take(limit)
                 sim = search.request(goal, sim) ?: return sim.jobs.take(limit)
@@ -223,7 +230,7 @@ internal class CursorPlanner(private val recipes: CursorRecipes) {
             if (size == capacity || missingTools.isEmpty() || active.any { it.support != null } ||
                 inventory.count { it.isEmpty } < 3) return@buildList
 
-            // 仅在假设有镐就能推进某一格时，才投入木材。预演的矿点永远不直接交给执行器。
+            // 先确认工具能推进目标，再筹备材料。预演中的来源不会交给执行器。
             val simulated = byItem.toMutableMap()
             for (item in missingTools.keys) simulated.putIfAbsent(item, listOf(Supply(item, item, 1000)))
             for (goal in remaining.keys.sortedByDescending { priority[it] ?: 0 }) {

@@ -69,6 +69,13 @@ internal class CursorCrew(val level: ServerLevel, val cardId: UUID, recipes: Cur
     private fun inventory(p: ServerPlayer) = p.inventory.nonEquipmentItems
     private fun count(p: ServerPlayer, item: Item) = inventory(p).sumOf { if (it.item === item) it.count else 0 }
 
+    private fun canReplenish(p: ServerPlayer, board: CursorBoard, target: Target): Boolean {
+        // 保留棋盘需要的矿石原方块，避免等待精准采集时被补给任务挖成原料。
+        val block = target.site?.state?.block?.asItem()
+        if (block != null && block in board.goals && board.needed(block) { count(p, it) }) return false
+        return CursorReserves.safe(p, target)
+    }
+
     private lateinit var currentBoard: CursorBoard
     fun tick(p: ServerPlayer, readBoard: () -> CursorBoard, occupied: Set<Any>): List<CursorFlight?>? {
         val now = level.gameTime
@@ -231,7 +238,8 @@ internal class CursorCrew(val level: ServerLevel, val cardId: UUID, recipes: Cur
                 jobs, slots.indices.count(::available), board.priority, board, offers.missingTools)
             for (task in work) {
                 val target = task.supply?.let { offers.targets[it] } ?: task.make?.let {
-                    if (it.cooking) Target(CursorTask.SMELT, Items.FURNACE, it.duration)
+                    if (it.oxidation) Target(CursorTask.MAKE, it.output, it.duration)
+                    else if (it.cooking) Target(CursorTask.SMELT, Items.FURNACE, it.duration)
                     else if (it.recipe is net.minecraft.world.item.crafting.StonecutterRecipe)
                         Target(CursorTask.MAKE, Items.STONECUTTER, it.duration)
                     else Target(CursorTask.MAKE, Items.CRAFTING_TABLE, it.duration)
@@ -252,7 +260,7 @@ internal class CursorCrew(val level: ServerLevel, val cardId: UUID, recipes: Cur
         }
         if (offers == null || slots.none { it == null }) return
         val spare = CursorReserves.plan(inventory(p), slots.mapNotNull { it?.work }, slots.count { it == null },
-            offers.targets.keys) { CursorReserves.safe(p, offers.targets.getValue(it)) }
+            offers.targets.keys) { canReplenish(p, board, offers.targets.getValue(it)) }
         for (task in spare) send(offers.targets.getValue(checkNotNull(task.supply)), task)
     }
 
@@ -287,7 +295,7 @@ internal class CursorCrew(val level: ServerLevel, val cardId: UUID, recipes: Cur
             if (!weapon.isEmpty && weapon.hurtEnemy(mob, p)) weapon.postHurtEnemy(mob, p)
             return loot
         }
-        if (work == null || work.spare && !CursorReserves.safe(p, target)) return null
+        if (work == null || work.spare && !canReplenish(p, board, target)) return null
         val reserve = board.goals
         if (work.make != null) {
             val change = work.make.prepare(inventory(p), heat, reserve, level, work.inputs) ?: return null

@@ -528,4 +528,64 @@ class CursorTest {
         assertTrue(Items.SALMON in CursorActions.prey(net.minecraft.world.entity.EntityTypes.SALMON))
         assertTrue(Items.MUTTON in CursorActions.prey(net.minecraft.world.entity.EntityTypes.SHEEP))
     }
+
+    @Test fun `equipment recycling cannot crowd out ordinary nugget recipes`() {
+        val recycle = SmeltingRecipe(Recipe.CommonInfo(true),
+            AbstractCookingRecipe.CookingBookInfo(CookingBookCategory.MISC, ""),
+            Ingredient.of(Items.IRON_PICKAXE), ItemStackTemplate(Items.IRON_NUGGET), 0.1f, 200)
+        assertNull(CursorRecipes(sequenceOf(recycle)).byOutput[Items.IRON_NUGGET])
+        assertTrue(recipes().byOutput.getValue(Items.IRON_NUGGET).any { !it.cooking && it.outputCount == 9 })
+    }
+
+    @Test fun `apple collection only considers decaying leaves`() {
+        val leaves = Blocks.OAK_LEAVES.defaultBlockState()
+        val persistent = net.minecraft.world.level.block.state.properties.BlockStateProperties.PERSISTENT
+        val distance = net.minecraft.world.level.block.state.properties.BlockStateProperties.DISTANCE
+        assertFalse(CursorSurvey.decaying(leaves.setValue(persistent, true)))
+        assertFalse(CursorSurvey.decaying(leaves.setValue(distance, 1)))
+        assertTrue(CursorSurvey.decaying(leaves.setValue(persistent, false).setValue(distance, 7)))
+        assertFalse(CursorSurvey.decaying(Blocks.OAK_LOG.defaultBlockState()))
+    }
+
+    @Test fun `all copper transitions respect the vanilla chain with no overproduction`() {
+        val planner = CursorPlanner(CursorRecipes(emptySequence()))
+        val steps = net.minecraft.world.level.block.WeatheringCopper.NEXT_BY_BLOCK.get()
+        assertEquals(45, steps.size)
+        for ((base, result) in steps) {
+            val src = base.asItem()
+            val dest = result.asItem()
+            val goals = mapOf(dest to 1)
+            val inventory = listOf(ItemStack(src, 2), ItemStack.EMPTY)
+            val job = planner.assign(inventory, 0, goals, emptyList(), emptyList(), 5).single()
+            val formula = assertNotNull(job.make)
+            assertTrue(formula.oxidation)
+            assertEquals(400, formula.duration)
+            assertEquals(mapOf(src to 1), job.fees)
+            assertTrue(planner.assign(inventory, 0, goals, emptyList(), listOf(job), 4).isEmpty())
+            val done = assertNotNull(formula.prepare(inventory, 0, goals, null, job.inputs))
+            assertEquals(1, done.stacks[0].count)
+            assertEquals(dest, done.stacks[1].item)
+            assertEquals(1, done.stacks[1].count)
+            assertEquals(2, inventory.first().count)
+            assertNull(formula.prepare(listOf(ItemStack.EMPTY), 0, goals, null, job.inputs))
+            assertNull(formula.prepare(inventory, 0, goals + (src to 2), null, job.inputs))
+        }
+    }
+
+    @Test fun `weathering cannot remove wax consume marked stacks or skip stages`() {
+        val planner = CursorPlanner(CursorRecipes(emptySequence()))
+        val goals = mapOf(Items.COPPER_BLOCK.weathering().oxidized() to 1)
+        fun plan(vararg inv: ItemStack) = planner.assign(inv.toList(), 0, goals, emptyList(), emptyList(), 5)
+        val named = ItemStack(Items.COPPER_BLOCK.weathering().unaffected())
+        named.set(DataComponents.CUSTOM_NAME, Component.literal("收藏"))
+        assertTrue(plan(named, ItemStack(Items.COPPER_BLOCK.waxed().unaffected())).isEmpty())
+        val start = ItemStack(Items.COPPER_BLOCK.weathering().unaffected())
+        val job = plan(start).single()
+        assertEquals(Items.COPPER_BLOCK.weathering().exposed(), job.item)
+        assertTrue(planner.assign(listOf(start), 0, goals, emptyList(), listOf(job), 4).isEmpty())
+        val almost = ItemStack(Items.COPPER_BLOCK.weathering().weathered())
+        assertEquals(mapOf(Items.COPPER_BLOCK.weathering().weathered() to 1), plan(start, almost).single().fees)
+        assertNull(job.make!!.prepare(listOf(ItemStack(Items.COPPER_BLOCK.weathering().unaffected(), 2)), 0, goals, null, job.inputs))
+        assertTrue(planner.assign(listOf(almost), 0, mapOf(Items.COPPER_BLOCK.weathering().unaffected() to 1), emptyList(), emptyList(), 5).isEmpty())
+    }
 }

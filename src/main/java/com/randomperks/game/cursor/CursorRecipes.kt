@@ -15,6 +15,7 @@ internal class CursorRecipes(recipes: Sequence<Recipe<*>>) {
         val output: Item,
         val slots: List<Ingredient?>,
         val width: Int,
+        val oxidation: Boolean = false,
     ) {
         val outputCount = when (recipe) {
             is SmeltingRecipe -> recipe.assemble(SingleRecipeInput(ItemStack.EMPTY)).count
@@ -24,7 +25,8 @@ internal class CursorRecipes(recipes: Sequence<Recipe<*>>) {
             else -> 1
         }.coerceAtLeast(1)
         val cooking = recipe is SmeltingRecipe
-        val duration = (recipe as? SmeltingRecipe)?.cookingTime()?.coerceAtLeast(1) ?: 20
+        val duration = if (oxidation) CursorCopper.STAGE_TICKS
+            else (recipe as? SmeltingRecipe)?.cookingTime()?.coerceAtLeast(1) ?: 20
         @Suppress("DEPRECATION") // 只用于列举候选，结算仍用 Ingredient.test 和 Recipe.matches。
         val choices = slots.map { ingredient ->
             ingredient?.items()?.map { it.value() }?.toList().orEmpty()
@@ -109,19 +111,25 @@ internal class CursorRecipes(recipes: Sequence<Recipe<*>>) {
         return Formula(recipe, result.item, listOf(Ingredient.of(Items.BUNDLE), parts[1]), 2)
     }
 
-    internal val byOutput = recipes.mapNotNull { recipe ->
+    private val standard = recipes.mapNotNull { recipe ->
         if (recipe is StonecutterRecipe && !recipe.isSpecial) {
             Formula(recipe, recipe.assemble(SingleRecipeInput(ItemStack.EMPTY)).item, listOf(recipe.input()), 1)
         } else if (recipe is TransmuteRecipe && !recipe.isSpecial) {
             dyeBundle(recipe)
         } else if (recipe is SmeltingRecipe && !recipe.isSpecial) {
-            Formula(recipe, recipe.assemble(SingleRecipeInput(ItemStack.EMPTY)).item, listOf(recipe.input()), 1)
+            val output = recipe.assemble(SingleRecipeInput(ItemStack.EMPTY)).item
+            // 不为一粒金属熔掉或专门制造装备。锭拆粒的合成路径正常保留。
+            if (output === Items.IRON_NUGGET || output === Items.GOLD_NUGGET || output === Items.COPPER_NUGGET)
+                return@mapNotNull null
+            Formula(recipe, output, listOf(recipe.input()), 1)
         } else {
             val pattern = CraftingPattern.of(recipe) ?: return@mapNotNull null
             Formula(recipe, pattern.result.item, pattern.slots, pattern.width)
         }
     }.filter { it.slots.size in 1..9 && it.slots.any { slot -> slot != null } }
-        .sortedBy { if (it.recipe is StonecutterRecipe) 0 else 1 }.groupBy { it.output }
+        .sortedBy { if (it.recipe is StonecutterRecipe) 0 else 1 }
+
+    internal val byOutput = (standard + CursorCopper.steps.asSequence()).groupBy { it.output }
 
     companion object {
         fun available(inventory: List<ItemStack>, reserve: Map<Item, Int>): IntArray {
