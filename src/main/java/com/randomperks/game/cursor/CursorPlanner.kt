@@ -74,13 +74,16 @@ internal class CursorPlanner(private val recipes: CursorRecipes) {
                 stock.jobs.add(work)
                 return stock
             }
-            // 先做空桶，下一轮重查液体或动物。不能把在途的桶当成已经装好的成品。
-            if (item === goal && item !== Items.BUCKET && supplies[item]?.any {
-                    it.key !in stock.taken && it.spend[Items.BUCKET] == 1
-                } == true) {
+            // 工序所需的空桶或粉末要先做出来，再根据真实库存和现场条件决定下一步。
+            val prerequisite = if (item === goal && item !== Items.BUCKET && supplies[item]?.any {
+                    it.spend[Items.BUCKET] == 1
+                } == true) Items.BUCKET else CursorConcrete.colors[item]
+            if (prerequisite != null && supplies[item]?.any {
+                    it.key !in stock.taken && it.spend[prerequisite] == 1
+                } == true && path.size < 5) {
                 path.add(item)
                 try {
-                    return request(Items.BUCKET, stock)
+                    return request(prerequisite, stock)
                 } finally { path.remove(item) }
             }
             // 已派出去取的矿石或正在加工的这一批耗尽后，下轮按真实产量再派。
@@ -240,7 +243,7 @@ internal class CursorPlanner(private val recipes: CursorRecipes) {
                     missingTools[Items.COBBLED_DEEPSLATE] == Items.WOODEN_PICKAXE
                 fun stone() = prepare(Items.STONE_PICKAXE) ?: if (canMineStone) prepare(Items.WOODEN_PICKAXE) else null
                 val batch = when (pick) {
-                    Items.IRON_PICKAXE -> prepare(pick) ?: when {
+                    Items.IRON_PICKAXE, Items.SHEARS -> prepare(pick) ?: when {
                         missingTools[Items.RAW_IRON] == Items.STONE_PICKAXE -> stone()
                         missingTools[Items.COAL] == Items.WOODEN_PICKAXE &&
                             (held[Items.RAW_IRON] ?: 0) > 0 -> prepare(Items.WOODEN_PICKAXE)

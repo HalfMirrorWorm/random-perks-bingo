@@ -212,6 +212,16 @@ internal class CursorCrew(val level: ServerLevel, val cardId: UUID, recipes: Cur
             if (old.end > now + 10) { cracks(p, i, old, true); slots[i] = null }
         }
         if (urgent != null) defend(urgent)
+        // 击杀统计按目标实体类型匹配。每种只追一只，进度仍由原版击杀和 Bingo 统计结算。
+        if (!p.isCreative && (board.hunts.isNotEmpty() || board.killHostile)) {
+            val pursuing = enemies.filter { it.id in engaged }.mapTo(hashSetOf()) { it.type }
+            for (mob in enemies.sortedByDescending { board.hunts[it.type] ?: -1 }) {
+                if (slots.indices.none(::available)) break
+                if (mob.id in engaged || mob.isBaby || !p.hasLineOfSight(mob)) continue
+                if (mob.type !in board.hunts && !(board.killHostile && pursuing.isEmpty())) continue
+                if (pursuing.add(mob.type)) defend(mob)
+            }
+        }
         if (slots.indices.none(::available)) return
         val offers = if (p.isCreative) null else
             CursorOffers(p, board, tools, survey, ignored, engaged, mobs, drops)
@@ -222,6 +232,8 @@ internal class CursorCrew(val level: ServerLevel, val cardId: UUID, recipes: Cur
             for (task in work) {
                 val target = task.supply?.let { offers.targets[it] } ?: task.make?.let {
                     if (it.cooking) Target(CursorTask.SMELT, Items.FURNACE, it.duration)
+                    else if (it.recipe is net.minecraft.world.item.crafting.StonecutterRecipe)
+                        Target(CursorTask.MAKE, Items.STONECUTTER, it.duration)
                     else Target(CursorTask.MAKE, Items.CRAFTING_TABLE, it.duration)
                 } ?: continue
                 if (target.entity?.id in engaged) continue
@@ -263,7 +275,7 @@ internal class CursorCrew(val level: ServerLevel, val cardId: UUID, recipes: Cur
             if (target.task == CursorTask.FIGHT && !CursorActions.hostile(p, mob) ||
                 !CursorActions.reachable(p, mob) || target.task == CursorTask.HUNT &&
                 (mob.isBaby || !p.hasLineOfSight(mob) || mob is net.minecraft.world.entity.animal.sheep.Sheep &&
-                    tools(p).any { it.`is`(Items.SHEARS) })) return null
+                    work?.item !== Items.MUTTON && tools(p).any { it.`is`(Items.SHEARS) })) return null
             val weapon = tool ?: return null
             val source = p.damageSources().playerAttack(p)
             val damage = EnchantmentHelper.modifyDamage(level, weapon, mob, source, CursorActions.damage(weapon).toFloat())

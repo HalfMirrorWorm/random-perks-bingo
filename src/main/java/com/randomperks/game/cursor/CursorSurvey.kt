@@ -21,6 +21,7 @@ import net.minecraft.world.item.Items
 import net.minecraft.world.item.enchantment.Enchantments
 import net.minecraft.world.level.block.Blocks
 import net.minecraft.world.level.block.state.BlockState
+import net.minecraft.world.level.block.state.properties.BlockStateProperties
 import kotlin.math.ceil
 
 /** 每次扫描最多读一个已加载的非空区段；每种资源只缓存少量位置，不持有区块引用。 */
@@ -101,7 +102,7 @@ internal class CursorSurvey {
         return true
     }
 
-    enum class Use { MINE, SILK, SMELT, SLICE, CUT, WATER, LAVA, BOTTLE, STRIP, GROW, TILL, PLANT, BRUSH }
+    enum class Use { MINE, SILK, SMELT, SLICE, CUT, WATER, LAVA, BOTTLE, STRIP, GROW, TILL, PLANT, BRUSH, BERRIES, CARVE, POWDER, HARDEN }
     data class Site(val pos: BlockPos, val state: BlockState, val tool: Item, val ticks: Int, val use: Use) {
         // 原版每刷几次都会更新 DUSTED 属性，仍然是同一个可疑方块。
         fun matches(current: BlockState) = current === state || use == Use.BRUSH && current.block === state.block
@@ -131,7 +132,10 @@ internal class CursorSurvey {
             val silk = if ((fine || tools.any { MiningProducts.silk(it) }) &&
                 (block.asItem() !== drop && drop != null && state.requiresCorrectToolForDrops() ||
                     state.`is`(BlockTags.LEAVES) || block === Blocks.CLAY || block === Blocks.GRASS_BLOCK ||
-                    block === Blocks.MELON || block === Blocks.VINE)) {
+                    block === Blocks.MELON || block === Blocks.VINE || block === Blocks.GLOWSTONE ||
+                    block === Blocks.PODZOL || block === Blocks.MYCELIUM ||
+                    block === Blocks.BROWN_MUSHROOM_BLOCK || block === Blocks.RED_MUSHROOM_BLOCK ||
+                    block === Blocks.MUSHROOM_STEM)) {
                 tool(tools.filter { MiningProducts.silk(it) || fine && it.has(net.minecraft.core.component.DataComponents.TOOL) },
                     state, block.asItem(), equivalent)
             } else null
@@ -141,6 +145,7 @@ internal class CursorSurvey {
             if (drop != null && normal == null && state.requiresCorrectToolForDrops() &&
                 positions.any { it !in ignored && accessible(player, it) }) {
                 val required = when {
+                    block === Blocks.SNOW || block === Blocks.SNOW_BLOCK -> Items.WOODEN_SHOVEL
                     woodPick.isCorrectToolForDrops(state) -> Items.WOODEN_PICKAXE
                     stonePick.isCorrectToolForDrops(state) -> Items.STONE_PICKAXE
                     ironPick.isCorrectToolForDrops(state) -> Items.IRON_PICKAXE
@@ -170,8 +175,30 @@ internal class CursorSurvey {
                             Use.SMELT, normal.item, time(normal))
                 }
                 if (silk != null && !silk.isEmpty) offer(block.asItem(), Use.SILK, silk.item, time(silk))
-                if (shears && (state.`is`(BlockTags.LEAVES) || block === Blocks.VINE))
-                    offer(block.asItem(), Use.MINE, Items.SHEARS)
+                val clipped = when (block) {
+                    Blocks.TALL_GRASS -> Items.SHORT_GRASS
+                    Blocks.LARGE_FERN -> Items.FERN
+                    Blocks.TALL_SEAGRASS -> Items.SEAGRASS
+                    Blocks.SHORT_GRASS, Blocks.FERN, Blocks.SEAGRASS, Blocks.GLOW_LICHEN,
+                    Blocks.VINE, Blocks.NETHER_SPROUTS -> block.asItem()
+                    else -> if (state.`is`(BlockTags.LEAVES)) block.asItem() else null
+                }
+                if (clipped != null) {
+                    if (shears) offer(clipped, Use.MINE, Items.SHEARS)
+                    else if (silk == null) missingTools[clipped] = Items.SHEARS
+                }
+                if (block === Blocks.PUMPKIN) {
+                    if (shears) offer(Items.CARVED_PUMPKIN, Use.CARVE, Items.SHEARS)
+                    else missingTools[Items.CARVED_PUMPKIN] = Items.SHEARS
+                }
+                if (block === Blocks.GRAVEL && normal != null && !MiningProducts.silk(normal))
+                    offer(Items.FLINT, Use.MINE, normal.item, time(normal))
+                if (block === Blocks.SHORT_GRASS || block === Blocks.TALL_GRASS)
+                    offer(Items.WHEAT_SEEDS, Use.MINE, Items.AIR)
+                if (block === Blocks.WHEAT && (block as CropBlock).isMaxAge(state))
+                    offer(Items.WHEAT_SEEDS, Use.MINE, Items.AIR)
+                if (block === Blocks.BEETROOTS && (block as CropBlock).isMaxAge(state))
+                    offer(Items.BEETROOT_SEEDS, Use.MINE, Items.AIR)
                 if (block === Blocks.COBWEB && sword != null) offer(Items.STRING, Use.MINE, sword.item)
                 if (shears && perks.hasPerk(HarvestPerks.Cuttings.id))
                     offer(GardenService.sapling(block), Use.CUT, Items.SHEARS)
@@ -183,6 +210,11 @@ internal class CursorSurvey {
                         "stripped_" + id.path)).orElse(null), Use.STRIP, axe.item)
                 }
                 when {
+                    block === Blocks.POWDER_SNOW -> offer(Items.POWDER_SNOW_BUCKET, Use.POWDER, Items.BUCKET)
+                    block === Blocks.SWEET_BERRY_BUSH && state.getValue(BlockStateProperties.AGE_3) >= 2 ->
+                        offer(Items.SWEET_BERRIES, Use.BERRIES, Items.AIR)
+                    (block === Blocks.CAVE_VINES || block === Blocks.CAVE_VINES_PLANT) &&
+                        state.getValue(BlockStateProperties.BERRIES) -> offer(Items.GLOW_BERRIES, Use.BERRIES, Items.AIR)
                     block === Blocks.WATER && state.fluidState.isSource -> {
                         offer(Items.WATER_BUCKET, Use.WATER, Items.BUCKET)
                         offer(Items.POTION, Use.BOTTLE, Items.GLASS_BOTTLE)
@@ -255,7 +287,10 @@ internal class CursorSurvey {
             Blocks.POTATOES -> Items.POTATO
             else -> null
         }
-        fun relevant(state: BlockState) = resource(state) != null || state.`is`(BlockTags.LEAVES) ||
+        private val interactive by lazy { setOf(Blocks.SHORT_GRASS, Blocks.TALL_GRASS, Blocks.FERN, Blocks.LARGE_FERN,
+            Blocks.SEAGRASS, Blocks.TALL_SEAGRASS, Blocks.GLOW_LICHEN, Blocks.NETHER_SPROUTS, Blocks.SWEET_BERRY_BUSH,
+            Blocks.CAVE_VINES, Blocks.CAVE_VINES_PLANT, Blocks.POWDER_SNOW, Blocks.MUSHROOM_STEM) }
+        fun relevant(state: BlockState) = state.block in interactive || resource(state) != null || state.`is`(BlockTags.LEAVES) ||
             state.block is CropBlock || state.block === Blocks.COBWEB || state.block === Blocks.VINE ||
             state.block === Blocks.SUSPICIOUS_SAND || state.block === Blocks.SUSPICIOUS_GRAVEL ||
             state.block === Blocks.FARMLAND || state.block === Blocks.WATER || state.block === Blocks.LAVA
@@ -295,7 +330,13 @@ internal class CursorSurvey {
                 Blocks.LAPIS_ORE, Blocks.DEEPSLATE_LAPIS_ORE -> Items.LAPIS_LAZULI
                 Blocks.STONE -> Items.COBBLESTONE
                 Blocks.DEEPSLATE -> Items.COBBLED_DEEPSLATE
-                Blocks.GRASS_BLOCK -> Items.DIRT
+                Blocks.GRASS_BLOCK, Blocks.MYCELIUM, Blocks.PODZOL -> Items.DIRT
+                Blocks.KELP, Blocks.KELP_PLANT -> Items.KELP
+                Blocks.GLOWSTONE -> Items.GLOWSTONE_DUST
+                Blocks.RED_MUSHROOM_BLOCK -> Items.RED_MUSHROOM
+                Blocks.BROWN_MUSHROOM_BLOCK -> Items.BROWN_MUSHROOM
+                Blocks.SNOW, Blocks.SNOW_BLOCK -> Items.SNOWBALL
+                Blocks.BAMBOO_SAPLING -> Items.BAMBOO
                 Blocks.CLAY -> Items.CLAY_BALL
                 Blocks.MELON -> Items.MELON_SLICE
                 Blocks.WHEAT -> Items.WHEAT.takeIf { PerkBoostQuery.isMatureCrop(state) }
@@ -305,8 +346,14 @@ internal class CursorSurvey {
                 Blocks.SAND, Blocks.RED_SAND, Blocks.GRAVEL, Blocks.DIRT, Blocks.PUMPKIN, Blocks.CACTUS,
                 Blocks.BAMBOO, Blocks.SUGAR_CANE, Blocks.OBSIDIAN, Blocks.ANCIENT_DEBRIS, Blocks.NETHERRACK,
                 Blocks.SOUL_SAND, Blocks.ANDESITE, Blocks.GRANITE, Blocks.DIORITE, Blocks.COBBLESTONE,
-                Blocks.BROWN_MUSHROOM, Blocks.RED_MUSHROOM -> block.asItem()
-                else -> if (state.`is`(BlockTags.LOGS) || state.`is`(BlockTags.SMALL_FLOWERS) ||
+                Blocks.BROWN_MUSHROOM, Blocks.RED_MUSHROOM, Blocks.TUFF, Blocks.CALCITE, Blocks.DRIPSTONE_BLOCK,
+                Blocks.POINTED_DRIPSTONE, Blocks.MOSS_BLOCK, Blocks.MOSS_CARPET, Blocks.MUD, Blocks.ROOTED_DIRT,
+                Blocks.BASALT, Blocks.BLACKSTONE, Blocks.SOUL_SOIL, Blocks.MAGMA_BLOCK, Blocks.END_STONE,
+                Blocks.CRIMSON_ROOTS, Blocks.WARPED_ROOTS, Blocks.WARPED_FUNGUS, Blocks.CRIMSON_FUNGUS,
+                Blocks.LILY_PAD, Blocks.SPORE_BLOSSOM, Blocks.LEAF_LITTER, Blocks.BUSH, Blocks.FIREFLY_BUSH,
+                Blocks.PEONY, Blocks.ROSE_BUSH, Blocks.LILAC, Blocks.SUNFLOWER, Blocks.CACTUS_FLOWER,
+                Blocks.WILDFLOWERS, Blocks.PINK_PETALS, Blocks.CARVED_PUMPKIN -> block.asItem()
+                else -> if (state.`is`(BlockTags.LOGS) || state.`is`(BlockTags.SAPLINGS) || state.`is`(BlockTags.SMALL_FLOWERS) ||
                     state.`is`(BlockTags.WOOL)) block.asItem() else null
             }
         }

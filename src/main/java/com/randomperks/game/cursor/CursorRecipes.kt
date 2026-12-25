@@ -5,6 +5,7 @@ import net.minecraft.server.level.ServerLevel
 import net.minecraft.world.item.Item
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
+import net.minecraft.tags.ItemTags
 import net.minecraft.world.item.crafting.*
 
 /** 只索引输出固定的原版配方。每次资源重载都按新的 RecipeManager 重建。 */
@@ -17,6 +18,8 @@ internal class CursorRecipes(recipes: Sequence<Recipe<*>>) {
     ) {
         val outputCount = when (recipe) {
             is SmeltingRecipe -> recipe.assemble(SingleRecipeInput(ItemStack.EMPTY)).count
+            is StonecutterRecipe -> recipe.assemble(SingleRecipeInput(ItemStack.EMPTY)).count
+            is TransmuteRecipe -> 1
             is CraftingRecipe -> recipe.assemble(CraftingInput.EMPTY).count
             else -> 1
         }.coerceAtLeast(1)
@@ -71,6 +74,11 @@ internal class CursorRecipes(recipes: Sequence<Recipe<*>>) {
                     remainingHeat -= duration
                     recipe.assemble(grid)
                 }
+                is StonecutterRecipe -> {
+                    val grid = SingleRecipeInput(inputs.single())
+                    if (level != null && !recipe.matches(grid, level)) return null
+                    recipe.assemble(grid)
+                }
                 is CraftingRecipe -> {
                     val grid = CraftingInput.of(width, inputs.size / width, inputs)
                     if (level != null && !recipe.matches(grid, level)) return null
@@ -88,14 +96,32 @@ internal class CursorRecipes(recipes: Sequence<Recipe<*>>) {
     data class Match(val used: IntArray, val fuel: Int, val missing: List<List<Item>>)
     data class Change(val stacks: List<ItemStack>, val heat: Int)
 
+    // 只拿全新的无色空袋染色。不能让不同颜色的袋子互相转换，也不能动有内容的袋子。
+    @Suppress("DEPRECATION")
+    private fun dyeBundle(recipe: TransmuteRecipe): Formula? {
+        val parts = recipe.placementInfo().ingredients()
+        val blank = ItemStack(Items.BUNDLE)
+        if (parts.size != 2 || !parts[0].test(blank)) return null
+        val dye = parts[1].items().map { it.value() }.toList().singleOrNull() ?: return null
+        val sample = CraftingInput.of(2, 1, listOf(blank, ItemStack(dye)))
+        val result = recipe.assemble(sample)
+        if (!result.`is`(ItemTags.BUNDLES) || result.`is`(Items.BUNDLE) || result.count != 1) return null
+        return Formula(recipe, result.item, listOf(Ingredient.of(Items.BUNDLE), parts[1]), 2)
+    }
+
     internal val byOutput = recipes.mapNotNull { recipe ->
-        if (recipe is SmeltingRecipe && !recipe.isSpecial) {
+        if (recipe is StonecutterRecipe && !recipe.isSpecial) {
+            Formula(recipe, recipe.assemble(SingleRecipeInput(ItemStack.EMPTY)).item, listOf(recipe.input()), 1)
+        } else if (recipe is TransmuteRecipe && !recipe.isSpecial) {
+            dyeBundle(recipe)
+        } else if (recipe is SmeltingRecipe && !recipe.isSpecial) {
             Formula(recipe, recipe.assemble(SingleRecipeInput(ItemStack.EMPTY)).item, listOf(recipe.input()), 1)
         } else {
             val pattern = CraftingPattern.of(recipe) ?: return@mapNotNull null
             Formula(recipe, pattern.result.item, pattern.slots, pattern.width)
         }
-    }.filter { it.slots.size in 1..9 && it.slots.any { slot -> slot != null } }.groupBy { it.output }
+    }.filter { it.slots.size in 1..9 && it.slots.any { slot -> slot != null } }
+        .sortedBy { if (it.recipe is StonecutterRecipe) 0 else 1 }.groupBy { it.output }
 
     companion object {
         fun available(inventory: List<ItemStack>, reserve: Map<Item, Int>): IntArray {

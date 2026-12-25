@@ -83,7 +83,7 @@ object CursorService {
                         crews.put(player.uuid, it)?.cancel(player)
                     }
                 val claimed = occupied.getOrPut(crew.level) { hashSetOf() }
-                val flights = crew.tick(player, { cursorBoard(card, team) }, claimed) ?: continue
+                val flights = crew.tick(player, { cursorBoard(card, team, player) }, claimed) ?: continue
                 claimed.addAll(crew.claims())
                 if (flights != view(player)) player.setAttached(visual, flights)
             }

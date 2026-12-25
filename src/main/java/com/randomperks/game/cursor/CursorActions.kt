@@ -6,6 +6,7 @@ import com.randomperks.game.cursor.CursorSurvey.Use
 import com.randomperks.perk.content.HarvestPerks
 import com.randomperks.state.PerkStateManager
 import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents
+import net.minecraft.advancements.triggers.CriteriaTriggers
 import net.minecraft.core.BlockPos
 import net.minecraft.core.Direction
 import net.minecraft.core.component.DataComponents
@@ -47,7 +48,7 @@ internal object CursorActions {
         NecromancerService.isFollower(mob) || CarryService.isCarried(mob) || PerkBoss.isBoss(mob.javaClass)
 
     fun reachable(p: ServerPlayer, mob: Mob) = mob.level() === p.level() && mob.isAlive && !mob.isRemoved &&
-        !mob.isInvulnerable && mob.isAttackable && mob.distanceToSqr(p) <= CursorSurvey.RANGE_SQR &&
+        p.level().isPositionEntityTicking(mob.blockPosition()) && !mob.isInvulnerable && mob.isAttackable && mob.distanceToSqr(p) <= CursorSurvey.RANGE_SQR &&
         !mob.isAlliedTo(p) && !offLimits(mob)
 
     fun hostile(p: ServerPlayer, mob: Mob) = mob is Enemy && reachable(p, mob) &&
@@ -57,7 +58,7 @@ internal object CursorActions {
         EntityTypes.COW, EntityTypes.MOOSHROOM -> listOf(Items.LEATHER, Items.BEEF)
         EntityTypes.HORSE, EntityTypes.DONKEY -> listOf(Items.LEATHER)
         EntityTypes.CHICKEN -> listOf(Items.FEATHER, Items.CHICKEN)
-        EntityTypes.SKELETON, EntityTypes.STRAY -> listOf(Items.BONE, Items.ARROW)
+        EntityTypes.SKELETON, EntityTypes.STRAY, EntityTypes.BOGGED, EntityTypes.PARCHED -> listOf(Items.BONE, Items.ARROW)
         EntityTypes.ZOMBIE, EntityTypes.HUSK -> listOf(Items.ROTTEN_FLESH)
         EntityTypes.CREEPER -> listOf(Items.GUNPOWDER)
         EntityTypes.SPIDER, EntityTypes.CAVE_SPIDER -> listOf(Items.STRING, Items.SPIDER_EYE)
@@ -68,6 +69,18 @@ internal object CursorActions {
         EntityTypes.SQUID -> listOf(Items.INK_SAC)
         EntityTypes.GLOW_SQUID -> listOf(Items.GLOW_INK_SAC)
         EntityTypes.PIG -> listOf(Items.PORKCHOP)
+        EntityTypes.SHEEP -> listOf(Items.MUTTON)
+        EntityTypes.HOGLIN -> listOf(Items.PORKCHOP, Items.LEATHER)
+        EntityTypes.COD -> listOf(Items.COD)
+        EntityTypes.SALMON -> listOf(Items.SALMON)
+        EntityTypes.TROPICAL_FISH -> listOf(Items.TROPICAL_FISH)
+        EntityTypes.PUFFERFISH -> listOf(Items.PUFFERFISH)
+        EntityTypes.DROWNED -> listOf(Items.ROTTEN_FLESH)
+        EntityTypes.GUARDIAN, EntityTypes.ELDER_GUARDIAN -> listOf(Items.PRISMARINE_SHARD, Items.PRISMARINE_CRYSTALS)
+        EntityTypes.WITHER_SKELETON -> listOf(Items.BONE, Items.COAL, Items.WITHER_SKELETON_SKULL)
+        EntityTypes.MAGMA_CUBE -> listOf(Items.MAGMA_CREAM)
+        EntityTypes.GHAST -> listOf(Items.GHAST_TEAR, Items.GUNPOWDER)
+        EntityTypes.BREEZE -> listOf(Items.BREEZE_ROD)
         else -> emptyList()
     }
 
@@ -82,6 +95,7 @@ internal object CursorActions {
             }
             return@buildList
         }
+        if (mob is AbstractFish && mob.fromBucket()) return@buildList
         for (drop in prey(mob.type)) add(drop to Items.AIR)
         if (mob is Sheep && !mob.isSheared)
             add(wool(mob) to if (tools.any { it.`is`(Items.SHEARS) }) Items.SHEARS else Items.AIR)
@@ -141,6 +155,7 @@ internal object CursorActions {
             mob.saveToBucketTag(bucket)
             mob.discard()
             tool.shrink(1)
+            CriteriaTriggers.FILLED_BUCKET.trigger(p, bucket)
             PerkEffects.giveStack(p, bucket)
             return true
         }
@@ -180,8 +195,14 @@ internal object CursorActions {
             PerkEffects.giveStack(p, ItemStack(sapling))
             return true
         }
-        if (site.use == Use.WATER || site.use == Use.LAVA) {
-            if (!state.fluidState.isSource || !tool.`is`(Items.BUCKET)) return false
+        if (site.use == Use.HARDEN) return CursorConcrete.harden(p, site, item, tool)
+        if (site.use == Use.BERRIES || site.use == Use.CARVE) {
+            val hit = BlockHitResult(Vec3.atCenterOf(pos), Direction.UP, pos, false)
+            if (site.use == Use.BERRIES) return state.useWithoutItem(level, p, hit).consumesAction()
+            return tool.`is`(Items.SHEARS) && state.useItemOn(tool, level, p, InteractionHand.MAIN_HAND, hit).consumesAction()
+        }
+        if (site.use == Use.WATER || site.use == Use.LAVA || site.use == Use.POWDER) {
+            if (site.use != Use.POWDER && !state.fluidState.isSource || !tool.`is`(Items.BUCKET)) return false
             if (!PlayerBlockBreakEvents.BEFORE.invoker().beforeBlockBreak(level, p, pos, state, null)) return false
             val bucket = (state.block as? BucketPickup)?.pickupBlock(p, level, pos, state) ?: return false
             if (bucket.isEmpty) return false

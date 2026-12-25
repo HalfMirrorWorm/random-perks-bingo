@@ -2,6 +2,7 @@ package com.randomperks.game.cursor
 
 import com.randomperks.game.DismantlingTableService
 import com.randomperks.game.PerkBoostQuery
+import com.randomperks.game.EquivalentTools
 import com.randomperks.game.cursor.CursorSurvey.Use
 import com.randomperks.perk.content.ArtisanPerks
 import com.randomperks.perk.content.HarvestPerks
@@ -47,7 +48,7 @@ internal class CursorOffers(
                 else -> CursorTask.USE
             }
             val spend = when (site.use) {
-                Use.WATER, Use.LAVA, Use.BOTTLE, Use.GROW, Use.PLANT -> mapOf(site.tool to 1)
+                Use.WATER, Use.LAVA, Use.POWDER, Use.BOTTLE, Use.GROW, Use.PLANT -> mapOf(site.tool to 1)
                 else -> emptyMap()
             }
             val target = Target(task, site.tool, site.ticks, site)
@@ -55,6 +56,17 @@ internal class CursorOffers(
                 for (goal in board.goals.keys) if (BuiltInRegistries.ITEM.getKey(goal).path.endsWith("_pottery_sherd"))
                     add(goal, site.pos, target)
             } else add(item, site.pos, target, if (site.use == Use.TILL || site.use == Use.PLANT) 100 else 0, spend = spend)
+        }
+        // 一次只借用一个已加载的水源。没有水源或可用工具时，不预先消耗砂砾、沙子和染料。
+        val waterSite = targets.values.mapNotNull { it.site }.filter { it.use == Use.WATER }
+            .minByOrNull { it.pos.distToCenterSqr(player.position()) }
+        if (waterSite != null && board.goals.isNotEmpty()) {
+            val stateForTool = net.minecraft.world.level.block.Blocks.CONCRETE.white().defaultBlockState()
+            val pick = CursorSurvey.tool(tools, stateForTool, stateForTool.block.asItem(), EquivalentTools.enabled(player))
+            if (pick != null && !pick.isEmpty) for ((product, powder) in CursorConcrete.colors) {
+                val site = waterSite.copy(tool = pick.item, ticks = 16, use = Use.HARDEN)
+                add(product, site.pos, Target(CursorTask.USE, pick.item, site.ticks, site), spend = mapOf(powder to 1))
+            }
         }
         for (mob in mobs) {
             if (mob.id in engaged || !CursorActions.reachable(player, mob) || !player.hasLineOfSight(mob)) continue

@@ -468,4 +468,64 @@ class CursorTest {
         assertTrue(plan(Items.COAL, listOf(job)).isEmpty())
         assertSame(Items.COAL, plan(Items.COAL, sources = listOf(Supply(Items.COAL, 1, 1))).single().item)
     }
+
+    @Test fun `all of keeps each required item even if a teammate had it`() {
+        val ids = setOf("tool", "iron")
+        val all = BingoObjective.SomeOfEntry("set", ObjectiveData.AllOf(emptySet()), ids, 2, 2)
+        val a = BingoObjective.ItemEntry("tool", ObjectiveData.Item("minecraft:bucket"), 1)
+        val b = BingoObjective.ItemEntry("iron", ObjectiveData.Item("minecraft:iron_ingot"), 2)
+        val card = BingoCard(entries = List(25) { BingoCardEntry("set", null, null) },
+            objectives = mapOf("set" to all, "tool" to a, "iron" to b), options = BingoCardOptions())
+        val team = BingoTeam("red", TextFactoryImpl().literal("red"), state = TeamState.Playing(card.id))
+        a.teamsAchieved[team.key] = Instant.EPOCH
+        val board = cursorBoard(card, team)
+        assertEquals(mapOf(Items.BUCKET to 1, Items.IRON_INGOT to 2), board.goals)
+        assertTrue(board.alternatives.isEmpty())
+        val planner = CursorPlanner(recipes())
+        assertTrue(planner.assign(listOf(ItemStack(Items.IRON_INGOT, 4)), 0, board.goals, emptyList(), emptyList(), 5).isEmpty())
+        assertSame(Items.BUCKET, planner.assign(listOf(ItemStack(Items.IRON_INGOT, 5)), 0, board.goals,
+            emptyList(), emptyList(), 5).single().item)
+        all.teamsAchieved[team.key] = Instant.EPOCH
+        assertTrue(cursorBoard(card, team).goals.isEmpty())
+    }
+
+    @Test fun `kill objectives use the actual stat and never the display icon or a death target`() {
+        val kill = BingoObjective.StatsEntry("kill", ObjectiveData.Stats("minecraft:killed", "minecraft:drowned"), 1, 20)
+        val death = BingoObjective.StatsEntry("die", ObjectiveData.Stats("minecraft:killed_by", "minecraft:creeper"), 1, 20)
+        val card = BingoCard(entries = List(25) { BingoCardEntry(if (it == 0) "kill" else "die", null, null) },
+            objectives = mapOf("kill" to kill, "die" to death), options = BingoCardOptions())
+        val team = BingoTeam("red", TextFactoryImpl().literal("red"), state = TeamState.Playing(card.id))
+        assertEquals(setOf(net.minecraft.world.entity.EntityTypes.DROWNED), cursorBoard(card, team).hunts.keys.toSet())
+        card.options.isHiddenItemsMode = true
+        assertTrue(cursorBoard(card, team).hunts.isEmpty())
+        kill.teamsSeen.add(team.key)
+        assertEquals(1, cursorBoard(card, team).hunts.size)
+        card.options.isLockoutMode = true
+        val rival = BingoTeam("blue", TextFactoryImpl().literal("blue"), state = TeamState.Playing(card.id))
+        kill.teamsAchieved[rival.key] = Instant.EPOCH
+        assertTrue(cursorBoard(card, team).hunts.isEmpty())
+    }
+
+    @Test fun `concrete needs the right powder and an accessible mixing site`() {
+        val planner = CursorPlanner(recipes())
+        val red = Items.CONCRETE.red()
+        val powder = Items.CONCRETE_POWDER.red()
+        val site = Supply(red, 42, 16, spend = mapOf(powder to 1))
+        fun mix(item: Item, sites: List<Supply>) = planner.assign(listOf(ItemStack(item)),
+            0, mapOf(red to 1), sites, emptyList(), 5)
+        assertTrue(mix(powder, emptyList()).isEmpty())
+        assertTrue(mix(Items.CONCRETE_POWDER.blue(), listOf(site)).isEmpty())
+        assertEquals(mapOf(powder to 1), mix(powder, listOf(site)).single().fees)
+    }
+
+    @Test fun `natural resources and mob loot cover common bingo ingredients`() {
+        assertSame(Items.KELP, CursorSurvey.resource(Blocks.KELP_PLANT.defaultBlockState()))
+        assertSame(Items.KELP, CursorSurvey.resource(Blocks.KELP.defaultBlockState()))
+        assertSame(Items.TUFF, CursorSurvey.resource(Blocks.TUFF.defaultBlockState()))
+        assertSame(Items.GLOWSTONE_DUST, CursorSurvey.resource(Blocks.GLOWSTONE.defaultBlockState()))
+        assertSame(Items.SNOWBALL, CursorSurvey.resource(Blocks.SNOW_BLOCK.defaultBlockState()))
+        assertTrue(Items.COD in CursorActions.prey(net.minecraft.world.entity.EntityTypes.COD))
+        assertTrue(Items.SALMON in CursorActions.prey(net.minecraft.world.entity.EntityTypes.SALMON))
+        assertTrue(Items.MUTTON in CursorActions.prey(net.minecraft.world.entity.EntityTypes.SHEEP))
+    }
 }
