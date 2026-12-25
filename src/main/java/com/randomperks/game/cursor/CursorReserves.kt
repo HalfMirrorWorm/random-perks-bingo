@@ -1,6 +1,6 @@
 package com.randomperks.game.cursor
 
-import net.minecraft.core.BlockPos
+import net.minecraft.core.component.DataComponents
 import net.minecraft.core.registries.BuiltInRegistries
 import net.minecraft.server.level.ServerPlayer
 import net.minecraft.tags.BlockTags
@@ -10,13 +10,15 @@ import net.minecraft.world.item.Item
 import net.minecraft.world.item.ItemStack
 import net.minecraft.world.item.Items
 import net.minecraft.world.level.block.Blocks
-import net.minecraft.world.level.block.state.properties.BlockStateProperties
 
 /** 空闲时只补常用材料。同类资源合计，木板按四块折合一根原木。 */
 internal object CursorReserves {
-    private enum class Kind(val limit: Int) { WOOD(16), FUEL(8), IRON(6) }
+    private enum class Kind(val limit: Int) { WOOD(16), FUEL(8), IRON(6), FOOD(20) }
 
     private fun kind(item: Item) = when (item) {
+        Items.BREAD, Items.APPLE, Items.CARROT, Items.BAKED_POTATO, Items.COOKED_BEEF,
+        Items.COOKED_CHICKEN, Items.COOKED_PORKCHOP, Items.COOKED_MUTTON, Items.COOKED_RABBIT,
+        Items.COOKED_COD, Items.COOKED_SALMON, Items.MELON_SLICE, Items.SWEET_BERRIES -> Kind.FOOD
         Items.COAL, Items.CHARCOAL -> Kind.FUEL
         Items.RAW_IRON, Items.IRON_INGOT -> Kind.IRON
         else -> if (BuiltInRegistries.ITEM.wrapAsHolder(item).`is`(ItemTags.LOGS)) Kind.WOOD else null
@@ -27,6 +29,8 @@ internal object CursorReserves {
         val stock = inventory.sumOf { stack ->
             when {
                 stack.isEmpty -> 0
+                resource == Kind.FOOD && kind(stack.item) == Kind.FOOD ->
+                    (stack.get(DataComponents.FOOD)?.nutrition() ?: 0) * stack.count
                 resource == Kind.WOOD && stack.`is`(ItemTags.PLANKS) -> stack.count
                 kind(stack.item) != resource -> 0
                 resource == Kind.WOOD -> stack.count * 4
@@ -69,18 +73,11 @@ internal object CursorReserves {
             return drop.item.componentsPatch.isEmpty
         }
         val site = target.site ?: return false
+        // 口粮只捡地上的成品，不为补给收割农田或狩猎。
         if (site.use != CursorSurvey.Use.MINE) return false
         return when (site.state.block) {
             Blocks.COAL_ORE, Blocks.DEEPSLATE_COAL_ORE, Blocks.IRON_ORE, Blocks.DEEPSLATE_IRON_ORE -> true
-            else -> site.state.`is`(BlockTags.LOGS) && BlockPos.betweenClosed(
-                site.pos.offset(-1, 0, -1), site.pos.offset(1, 2, 1)
-            ).any { pos ->
-                val level = player.level()
-                level.hasChunk(pos.x shr 4, pos.z shr 4) && level.getBlockState(pos).let {
-                    it.`is`(BlockTags.LEAVES) && it.hasProperty(BlockStateProperties.PERSISTENT) &&
-                        !it.getValue(BlockStateProperties.PERSISTENT)
-                }
-            }
+            else -> site.state.`is`(BlockTags.LOGS) && CursorTrees.natural(player.level(), site.pos, site.state)
         }
     }
 }

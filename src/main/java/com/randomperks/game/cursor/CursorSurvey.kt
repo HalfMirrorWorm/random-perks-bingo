@@ -30,7 +30,12 @@ internal class CursorSurvey {
     private val found = mutableMapOf<BlockState, MutableList<BlockPos>>()
     private val woodPick = ItemStack(Items.WOODEN_PICKAXE)
     private val stonePick = ItemStack(Items.STONE_PICKAXE)
+    private val ironPick = ItemStack(Items.IRON_PICKAXE)
     private var lastScan = 0L
+    private val stripped = mutableMapOf<BlockPos, Pair<BlockState, Long>>()
+    fun rememberStripped(pos: BlockPos, state: BlockState, now: Long) {
+        stripped[pos] = state to (now + 200)
+    }
     private val products = mutableMapOf<Item, Item>()
 
     fun scan(player: ServerPlayer, idle: Boolean) {
@@ -59,6 +64,7 @@ internal class CursorSurvey {
             val section = chunk.getSection(level.getSectionIndex(base.y))
             if (section.hasOnlyAir()) return@repeat
             for ((state, offsets) in CursorSections.read(level, base, section)) {
+                val logs = state.`is`(BlockTags.LOGS)
                 val sites = found.getOrPut(state) { mutableListOf() }
                 sites.sortBy { it.distToCenterSqr(player.position()) }
                 for (i in offsets) {
@@ -69,6 +75,8 @@ internal class CursorSurvey {
                     if (distance > RANGE_SQR || sites.size >= 10 && distance >= sites.last().distToCenterSqr(player.position())) continue
                     val pos = BlockPos(x, y, z)
                     if (pos in sites) continue
+                    // 先过滤建筑木料，再选最近的十个位置，避免木屋把真正的树全部挤出候选。
+                    if (logs && pos !in stripped && !CursorTrees.natural(level, pos, state)) continue
                     sites.add(pos)
                     sites.sortBy { it.distToCenterSqr(player.position()) }
                     if (sites.size > 10) sites.removeAt(10)
@@ -89,6 +97,10 @@ internal class CursorSurvey {
         val perks = PerkStateManager.get(player.uuid) ?: return
         val equivalent = EquivalentTools.enabled(player)
         val level = player.level()
+        stripped.entries.removeIf { (pos, seen) ->
+            seen.second < level.gameTime || !level.hasChunk(pos.x shr 4, pos.z shr 4) ||
+                level.getBlockState(pos) !== seen.first
+        }
         val fine = perks.hasPerk(DelverPerks.FineTouch.id)
         val smelt = perks.hasPerk(DelverPerks.AutoSmelt.id)
         val shears = tools.any { it.`is`(Items.SHEARS) }
@@ -109,12 +121,14 @@ internal class CursorSurvey {
                     state, block.asItem(), equivalent)
             } else null
             positions.removeIf { pos -> !level.hasChunk(pos.x shr 4, pos.z shr 4) ||
-                level.getBlockState(pos) !== state || pos.distToCenterSqr(player.position()) > RANGE_SQR }
+                level.getBlockState(pos) !== state || pos.distToCenterSqr(player.position()) > RANGE_SQR ||
+                state.`is`(BlockTags.LOGS) && pos !in stripped && !CursorTrees.natural(level, pos, state) }
             if (drop != null && normal == null && state.requiresCorrectToolForDrops() &&
                 positions.any { it !in ignored && accessible(player, it) }) {
                 val required = when {
                     woodPick.isCorrectToolForDrops(state) -> Items.WOODEN_PICKAXE
                     stonePick.isCorrectToolForDrops(state) -> Items.STONE_PICKAXE
+                    ironPick.isCorrectToolForDrops(state) -> Items.IRON_PICKAXE
                     else -> null
                 }
                 if (required != null) {

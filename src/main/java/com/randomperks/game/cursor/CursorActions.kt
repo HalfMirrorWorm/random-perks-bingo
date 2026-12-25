@@ -105,7 +105,7 @@ internal object CursorActions {
     }
 
     /** 只携回本次动作中新出现的真实掉落实体，背包放不下仍留在原地。 */
-    fun collectNew(p: ServerPlayer, pos: Vec3, action: () -> Boolean): Item? {
+    fun collectNew(p: ServerPlayer, pos: Vec3, accepts: (Item) -> Boolean = { true }, action: () -> Boolean): Item? {
         val area = AABB.ofSize(pos, 4.0, 4.0, 4.0)
         fun drops() = p.level().getEntitiesOfClass(ItemEntity::class.java, area) { it.isAlive }
         val previous = drops().mapTo(hashSetOf()) { it.id }
@@ -114,6 +114,7 @@ internal object CursorActions {
         for (drop in drops()) {
             if (drop.id in previous || drop.owner != null || drop.tickCount != 0) continue
             val item = drop.item.item
+            if (!accepts(item)) continue
             drop.setNoPickUpDelay()
             if (pickup(p, drop)) carried = item else drop.setDefaultPickUpDelay()
         }
@@ -197,6 +198,9 @@ internal object CursorActions {
         if (site.use == Use.PLANT && (!level.getBlockState(pos.above()).isAir || !p.mayInteract(level, pos.above()))) return false
         if (site.use !in listOf(Use.STRIP, Use.GROW, Use.TILL, Use.PLANT)) return false
         val hit = BlockHitResult(Vec3.atCenterOf(pos).add(0.0, 0.5, 0.0), Direction.UP, pos, false)
-        return tool.useOn(UseOnContext(level, p, InteractionHand.MAIN_HAND, tool, hit)).consumesAction()
+        val used = tool.useOn(UseOnContext(level, p, InteractionHand.MAIN_HAND, tool, hit)).consumesAction()
+        if (used && site.use == Use.STRIP && level.getBlockState(pos).block.asItem() === item)
+            survey.rememberStripped(pos, level.getBlockState(pos), level.gameTime)
+        return used
     }
 }

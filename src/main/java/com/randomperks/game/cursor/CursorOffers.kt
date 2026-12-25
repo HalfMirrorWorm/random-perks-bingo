@@ -17,7 +17,7 @@ import net.minecraft.world.item.Items
 /** 每条来源都关联实际目标。不同原木是不同来源，同一头牛的牛奶和皮革共用一个目标。 */
 internal class CursorOffers(
     private val player: ServerPlayer, private val board: CursorBoard, tools: List<ItemStack>,
-    survey: CursorSurvey, ignored: Set<Any>, engaged: Set<Int>, mobs: List<Mob>,
+    survey: CursorSurvey, ignored: Set<Any>, engaged: Set<Int>, mobs: List<Mob>, drops: List<ItemEntity>,
 ) {
     val missingTools = mutableMapOf<Item, Item>()
     val targets = linkedMapOf<Supply, Target>()
@@ -35,12 +35,8 @@ internal class CursorOffers(
             val cost = target.duration + distance + extra
             targets[Supply(item, key, cost, quantity, spend, target.task == CursorTask.PICKUP)] = target
         }
-        val area = player.boundingBox.inflate(32.0)
-        for (drop in player.level().getEntitiesOfClass(ItemEntity::class.java, area) {
-            it.isAlive && !it.hasPickUpDelay() && it.distanceToSqr(player) <= 1024 &&
-                (it.owner == null || it.owner === player)
-        }) {
-            if (drop.id in engaged || !room && player.inventory.getSlotWithRemainingSpace(drop.item) < 0) continue
+        for (drop in drops) {
+            if (drop.id in engaged) continue
             add(drop.item.item, drop.uuid, Target(CursorTask.PICKUP, drop.item.item, 1, entity = drop), -64, drop.item.count)
         }
         survey.candidates(player, ignored, tools, missingTools) { item, site ->
@@ -93,6 +89,15 @@ internal class CursorOffers(
     }
 
     companion object {
+        fun drops(player: ServerPlayer, ignored: Set<Any>): List<ItemEntity> {
+            val room = player.inventory.nonEquipmentItems.any { it.isEmpty }
+            return player.level().getEntitiesOfClass(ItemEntity::class.java, player.boundingBox.inflate(32.0)) {
+                it.isAlive && !it.hasPickUpDelay() && it.distanceToSqr(player) <= CursorSurvey.RANGE_SQR &&
+                    (it.owner == null || it.owner === player) && it.uuid !in ignored &&
+                    (room || player.inventory.getSlotWithRemainingSpace(it.item) >= 0)
+            }
+        }
+
         private val recyclable by lazy { setOf(Items.STICK, Items.LADDER, Items.CHEST, Items.CRAFTING_TABLE, Items.BOWL,
             Items.IRON_BARS, Items.RAIL, Items.TORCH, Items.CAULDRON) }
 

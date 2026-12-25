@@ -236,8 +236,19 @@ internal class CursorPlanner(private val recipes: CursorRecipes) {
                     val plan = Search(recipes, goal, byItem).request(tool, stock.fork().apply { future.clear() })
                     return plan?.jobs?.takeIf { it.isNotEmpty() }?.map { it.copy(support = tool) }
                 }
-                val batch = prepare(pick) ?: if (pick == Items.STONE_PICKAXE &&
-                    missingTools[Items.COBBLESTONE] == Items.WOODEN_PICKAXE) prepare(Items.WOODEN_PICKAXE) else null
+                val canMineStone = missingTools[Items.COBBLESTONE] == Items.WOODEN_PICKAXE ||
+                    missingTools[Items.COBBLED_DEEPSLATE] == Items.WOODEN_PICKAXE
+                fun stone() = prepare(Items.STONE_PICKAXE) ?: if (canMineStone) prepare(Items.WOODEN_PICKAXE) else null
+                val batch = when (pick) {
+                    Items.IRON_PICKAXE -> prepare(pick) ?: when {
+                        missingTools[Items.RAW_IRON] == Items.STONE_PICKAXE -> stone()
+                        missingTools[Items.COAL] == Items.WOODEN_PICKAXE &&
+                            (held[Items.RAW_IRON] ?: 0) > 0 -> prepare(Items.WOODEN_PICKAXE)
+                        else -> null
+                    }
+                    Items.STONE_PICKAXE -> stone()
+                    else -> prepare(pick)
+                }
                 if (batch != null) {
                     addAll(batch.take(capacity - size))
                     break

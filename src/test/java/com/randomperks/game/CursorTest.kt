@@ -325,6 +325,32 @@ class CursorTest {
         assertTrue(CursorReserves.plan(inv, emptyList(), 4, sources) { true }.isEmpty())
     }
 
+    @Test fun `idle food counts nutrition across stacks and ignores unsafe drops`() {
+        val empty = List(6) { ItemStack.EMPTY }
+        val inv = empty + ItemStack(Items.BREAD, 2) + ItemStack(Items.COOKED_BEEF) + ItemStack(Items.MELON_SLICE)
+        assertFalse(CursorReserves.needed(inv, Items.CARROT))
+        assertTrue(CursorReserves.needed(inv.dropLast(1), Items.CARROT))
+        assertFalse(CursorReserves.needed(empty, Items.ROTTEN_FLESH))
+        assertFalse(CursorReserves.needed(empty, Items.POISONOUS_POTATO))
+        val sources = listOf(Supply(Items.BREAD, 1, 1, pickup = true), Supply(Items.APPLE, 2, 2, pickup = true))
+        assertEquals(1, CursorReserves.plan(empty, emptyList(), 5, sources) { true }.size)
+        assertTrue(CursorReserves.plan(inv, emptyList(), 5, sources) { true }.isEmpty())
+    }
+
+    @Test fun `iron pick is prepared for a diamond only if needed and uses three spare ingots`() {
+        val planner = CursorPlanner(recipes())
+        val inventory = List(6) { ItemStack.EMPTY } + ItemStack(Items.IRON_INGOT, 3) + ItemStack(Items.STICK, 2)
+        fun plan(reserve: Map<Item, Int>, drops: List<Supply> = emptyList()) =
+            planner.assign(inventory, 0, reserve + (Items.DIAMOND to 1), drops, emptyList(), 5,
+                missingTools = mapOf(Items.DIAMOND to Items.IRON_PICKAXE))
+        val job = plan(emptyMap()).single()
+        assertSame(Items.DIAMOND, job.goal)
+        assertSame(Items.IRON_PICKAXE, job.support)
+        assertEquals(3, job.fees[Items.IRON_INGOT])
+        assertTrue(plan(mapOf(Items.IRON_INGOT to 1)).isEmpty())
+        assertSame(Items.DIAMOND, plan(emptyMap(), listOf(Supply(Items.DIAMOND, 1, 1, pickup = true))).single().item)
+    }
+
     @Test fun `hunting sources only include eligible mob types`() {
         assertTrue(Items.LEATHER in CursorActions.prey(net.minecraft.world.entity.EntityTypes.COW))
         assertTrue(Items.GUNPOWDER in CursorActions.prey(net.minecraft.world.entity.EntityTypes.CREEPER))

@@ -154,6 +154,27 @@ internal class CursorCrew(val level: ServerLevel, val cardId: UUID, recipes: Cur
         val tools = tools(p)
         val area = p.boundingBox.inflate(32.0)
         val mobs = level.getEntitiesOfClass(Mob::class.java, area) { it.isAlive && it.distanceToSqr(p) <= 1024 }
+        val ignored = occupied + denied.keys + claims()
+        val drops = if (p.isCreative) emptyList() else CursorOffers.drops(p, ignored)
+        if (drops.isNotEmpty()) {
+            val loose = drops.filter { it.item.componentsPatch.isEmpty }.groupingBy { it.item.item }
+                .fold(0) { n, e -> n + e.item.count }.toMutableMap()
+            // 只有可拾取的掉落物才能顶替工作。目标已足量时同时撤回它的各原料任务。
+            for (i in slots.indices) {
+                val job = slots[i] ?: continue
+                val work = job.work ?: continue
+                if (work.spare || work.supply?.pickup == true || job.target?.site?.use == Use.BRUSH) continue
+                val goalDrops = loose[work.goal] ?: 0
+                val enough = goalDrops > 0 && count(p, work.goal) + goalDrops >= board.goals.getValue(work.goal)
+                if (!enough) {
+                    val n = loose[work.item] ?: continue
+                    if (n < work.amount) continue
+                    loose[work.item] = n - work.amount
+                }
+                cracks(p, i, job, true)
+                slots[i] = null
+            }
+        }
         val engaged = slots.mapNotNull { it?.target?.entity?.id }.toMutableSet()
         val enemies = mobs.filter { CursorActions.hostile(p, it) }.sortedBy {
             it.distanceToSqr(p) - (if (it.target === p) 1200 else 0) -
@@ -189,7 +210,7 @@ internal class CursorCrew(val level: ServerLevel, val cardId: UUID, recipes: Cur
         if (urgent != null) defend(urgent)
         if (slots.indices.none(::available)) return
         val offers = if (p.isCreative) null else
-            CursorOffers(p, board, tools, survey, occupied + denied.keys + claims(), engaged, mobs)
+            CursorOffers(p, board, tools, survey, ignored, engaged, mobs, drops)
         if (offers != null && board.goals.isNotEmpty()) {
             val jobs = slots.mapNotNull { it?.work }
             val work = planner.assign(inventory(p), heat, board.goals, offers.targets.keys.toList(),
@@ -242,11 +263,13 @@ internal class CursorCrew(val level: ServerLevel, val cardId: UUID, recipes: Cur
             val weapon = tool ?: return null
             val source = p.damageSources().playerAttack(p)
             val damage = EnchantmentHelper.modifyDamage(level, weapon, mob, source, CursorActions.damage(weapon).toFloat())
-            if (!mob.hurtServer(level, source, damage)) return null
+            val loot = CursorActions.collectNew(p, mob.position(), { item ->
+                item === work?.item || board.needed(item) { count(p, it) }
+            }) { mob.hurtServer(level, source, damage) } ?: return null
             level.sendParticles(ParticleTypes.SWEEP_ATTACK, mob.x, mob.y + mob.bbHeight * 0.55, mob.z, 1, 0.0, 0.0, 0.0, 0.0)
             level.playSound(null, mob.blockPosition(), SoundEvents.PLAYER_ATTACK_SWEEP, SoundSource.PLAYERS, 0.45f, 1.3f)
             if (!weapon.isEmpty && weapon.hurtEnemy(mob, p)) weapon.postHurtEnemy(mob, p)
-            return Items.AIR
+            return loot
         }
         if (work == null || work.spare && !CursorReserves.safe(p, target)) return null
         val reserve = board.goals
