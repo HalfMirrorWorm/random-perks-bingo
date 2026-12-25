@@ -56,15 +56,32 @@ object OreCacheService {
         if (pending.source == net.minecraft.world.level.storage.loot.BuiltInLootTables.BURIED_TREASURE)
             Exploration.opened(player.level(), pending.chest.blockPos)
         val perks = PerkStateManager.get(player.uuid) ?: return
-        if (perks.hasPerk(SeekerPerks.PrivateLoot.id)) RelicService.reward(player, pending.source, pending.chest.blockPos)
-        if (!perks.hasPerk(SeekerPerks.OreCache.id)) return
+        val bonus = if (perks.hasPerk(SeekerPerks.PrivateLoot.id))
+            RelicService.reward(player, pending.source, pending.chest.blockPos) else null
+        if (!perks.hasPerk(SeekerPerks.OreCache.id)) {
+            if (bonus != null) player.sendSystemMessage(bonus, true)
+            return
+        }
         val ores = BuiltInRegistries.BLOCK.getTagOrEmpty(BlockTags.ORES)
             .map { it.value().asItem() }
             .filter { it !== Items.AIR && it.isEnabled(player.level().enabledFeatures()) }
             .distinct()
         val stacks = roll(ores, player.random::nextInt)
-        if (stacks.isEmpty()) return
-        for (stack in stacks) PerkEffects.giveStack(player, stack)
+        if (stacks.isEmpty()) {
+            if (bonus != null) player.sendSystemMessage(bonus, true)
+            return
+        }
+        val summary = net.minecraft.network.chat.Component.translatable("random-perks-bingo.balance.ores", COUNT, stacks.size)
+        if (bonus != null) summary.append(" · ").append(bonus)
+        var overflow = false
+        for (stack in stacks) {
+            val item = stack.item
+            val expected = player.inventory.countItem(item) + stack.count
+            PerkEffects.giveStack(player, stack)
+            if (player.inventory.countItem(item) < expected) overflow = true
+        }
+        if (overflow) summary.append(" · ").append(net.minecraft.network.chat.Component.translatable("random-perks-bingo.balance.spill"))
+        player.sendSystemMessage(summary, true)
         RecapService.recordTrigger(player, SeekerPerks.OreCache.id)
     }
 }

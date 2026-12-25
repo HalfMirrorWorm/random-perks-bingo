@@ -27,7 +27,12 @@ object MultitaskService {
     private var acting: ServerPlayer? = null
 
     @JvmStatic fun enabled(p: Player) = RiskPerks.has(p, id) && PerkControls.allowed(p)
-    @JvmStatic fun slowed(p: Player) = RiskPerks.has(p, id) && !(if (p.level().isClientSide)
+    internal fun parallel(using: Boolean, swinging: Boolean, dual: Boolean) = using && (swinging || dual)
+
+    @JvmStatic fun slowed(p: Player) = p.isUsingItem && enabled(p) &&
+        parallel(p.isUsingItem, p.isSwinging, if (p is ServerPlayer) simultaneous(p)
+            else p.usedItemHand == InteractionHand.MAIN_HAND && canStartOffhand(p)) &&
+        !(if (p.level().isClientSide)
         ClientPerkFlags.isDownsideSuppressed(id) else p is ServerPlayer && PerkDownsideSuppression.isSuppressed(p, id))
     internal fun progress(tick: Int) = tick % 4 != 0
 
@@ -38,7 +43,7 @@ object MultitaskService {
             stack.has(DataComponents.CONSUMABLE)
     }
 
-    internal fun canStartOffhand(p: ServerPlayer): Boolean {
+    fun canStartOffhand(p: Player): Boolean {
         val item = p.offhandItem
         if (!supported(item) || p.cooldowns.isOnCooldown(item)) return false
         if (item.get(DataComponents.CONSUMABLE)?.canConsume(p, item) == false) return false

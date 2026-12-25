@@ -82,7 +82,20 @@ object NavigatorService {
 
     internal class Route(val level: ServerLevel, origin: BlockPos, val group: String? = null,
                          accept: (Target) -> Boolean = { true }) {
-        var search = Search(origin, accept)
+        private val visited = mutableMapOf<BlockPos, Long>()
+        fun arrive(pos: BlockPos) {
+            visited.entries.removeIf { it.value <= level.gameTime }
+            visited[pos] = level.gameTime + 1200L
+        }
+        private val acceptNew: (Target) -> Boolean = { candidate ->
+            (visited[candidate.pos] ?: 0L) <= level.gameTime && accept(candidate)
+        }
+        fun rescan(here: BlockPos) {
+            search = Search(here, acceptNew)
+            finished = false
+            retryAt = 0
+        }
+        var search = Search(origin, acceptNew)
         val placements by lazy {
             val generator = level.chunkSource.generatorState
             if (group == null) generator.possibleStructureSets().map { it.value().placement() }
@@ -112,15 +125,19 @@ object NavigatorService {
                     if (Exploration.usingAtlas(player)) continue
                     val route = routes[player.uuid]
                     val here = player.blockPosition()
+                    val reached = route?.target?.pos
                     if (route == null || route.level !== player.level() ||
                         route.search.origin.distSqr(here) > 128.0 * 128) {
                         routes[player.uuid] = Route(player.level(), here)
                         send(player, null)
+                    } else if (reached != null && reached.distSqr(here) <= 12.0 * 12) {
+                        route.arrive(reached)
+                        route.target = null
+                        route.rescan(here)
+                        send(player, null)
                     } else if (route.finished && (if (route.retryAt > 0) now >= route.retryAt
                         else route.search.origin.distSqr(here) >= RESCAN * RESCAN)) {
-                        route.search = Search(here)
-                        route.finished = false
-                        route.retryAt = 0
+                        route.rescan(here)
                     }
                 }
             }

@@ -253,7 +253,8 @@ internal object PerkStatus {
             })
             "artisan_life_pack" -> Component.translatable("random-perks-bingo.explore.empty", RiskPerks.freeSlots(player))
             "hunter_levelism" -> Component.translatable("random-perks-bingo.explore.level", player.experienceLevel, player.experienceLevel * 3)
-            "artisan_endurance", "seeker_ruin_sight" -> text("active")
+            "artisan_endurance" -> text(if (RiskPerks.wearActive(player)) "double_cost" else "active")
+            "seeker_ruin_sight" -> text("active")
             "artisan_air_steps" -> steps(player.inventory.nonEquipmentItems.sumOf {
                 if (TemporaryTerrain.marked(it)) it.count else 0
             } + if (TemporaryTerrain.marked(off)) off.count else 0, TemporaryTerrain.pending(player), player.level().gameTime)
@@ -266,6 +267,7 @@ internal object PerkStatus {
                 main.`is`(Items.CRAFTING_TABLE) && state.hasPerk(ArtisanPerks.PortableCrafting.id) -> "portable"
                 else -> "ready"
             })
+            "seeker_adventurer" -> text("visits", memory.keys.count { it.startsWith("adventure:") })
             "seeker_atlas" -> Exploration.atlasSelection(player)?.let {
                 Component.translatable("random-perks-bingo.explore.track",
                     Component.translatable("random-perks-bingo.structure.$it"))
@@ -292,7 +294,7 @@ internal object PerkStatus {
                 !usable(Items.SHIELD) -> "item_cooldown"
                 else -> "raise_shield"
             })
-            "harvest_crossbreed", "hunter_backstab", "seeker_adventurer", "hunter_ricochet",
+            "harvest_crossbreed", "hunter_backstab", "hunter_ricochet",
             "seeker_private_loot" -> text("wait")
             "seeker_surface_route", "seeker_relic_sight" -> text("active")
             "summon_necromancer" -> Component.translatable("random-perks-bingo.extra.followers", NecromancerService.count(player.uuid))
@@ -313,6 +315,7 @@ internal object PerkStatus {
             "delver_auto_smelt" -> text(when {
                 player.isCreative -> "inactive"
                 MiningProducts.silk(main) || MiningProducts.fineTouch(player, main) -> "silk_first"
+                player.isShiftKeyDown -> "keep_raw"
                 else -> "ready"
             })
             "delver_dowsing" -> {
@@ -329,7 +332,8 @@ internal object PerkStatus {
                 else -> "ready"
             })
             "delver_prospector" -> text(if (OreSurvey.scanning(player)) "scanning" else "mine_ore")
-            "delver_salvage" -> text(if (RiskPerks.infinite(player)) "no_wear" else "wait")
+            "delver_salvage" -> if (RiskPerks.infinite(player)) text("no_wear") else
+                MaterialRecovery.refund(player, main)?.let { text("refund", it.hoverName, it.count) } ?: text("wait")
             "artisan_extraction", "artisan_dismantling_table",
             com.randomperks.perk.content.SeekerPerks.OreCache.id,
             "swift_escape_plan", "hunter_vampire", "hunter_predator",

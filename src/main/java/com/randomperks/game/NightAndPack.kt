@@ -79,14 +79,18 @@ object NightAndPack {
 
     private fun updatePacks() {
         counts.clear()
+        if (wolves.isEmpty()) return
+        val nearby = mutableMapOf<Wolf, UUID>()
         for (wolf in wolves) {
-            if (!wolf.isAlive) continue
+            if (!wolf.isAlive || wolf.isOrderedToSit) continue
             val owner = owner(wolf) ?: continue
-            if (PerkStateManager.get(owner)?.hasPerk(SummonPerks.WolfPack.id) == true &&
-                wolf.level().getServer()?.playerList?.getPlayer(owner) != null)
-                counts[owner] = packSize(owner) + 1
+            if (PerkStateManager.get(owner)?.hasPerk(SummonPerks.WolfPack.id) != true) continue
+            val player = wolf.level().getServer()?.playerList?.getPlayer(owner) ?: continue
+            if (wolf.level() !== player.level() || wolf.distanceToSqr(player) > 32 * 32) continue
+            nearby[wolf] = owner
+            counts[owner] = packSize(owner) + 1
         }
-        for (wolf in wolves) updateWolf(wolf, owner(wolf)?.let(::packSize) ?: 0)
+        for (wolf in wolves) updateWolf(wolf, nearby[wolf]?.let(::packSize) ?: 0)
     }
 
     internal fun isNight(time: Long) = time.mod(24000L) in 13000L..22999L
@@ -99,6 +103,17 @@ object NightAndPack {
             if (p.getEffect(type) === instance && instance.amplifier == 0 && instance.duration in 1..260)
                 p.removeEffect(type)
         }
+    }
+
+    private val shelterUntil = java.util.WeakHashMap<ServerPlayer, Long>()
+    fun shelter(p: ServerPlayer) {
+        if (night(p) || p.level().dimensionType().hasFixedTime()) return
+        shelterUntil[p] = p.level().gameTime + 200L
+        p.sendSystemMessage(net.minecraft.network.chat.Component.translatable("random-perks-bingo.balance.shelter"), true)
+    }
+    fun remove(p: ServerPlayer) {
+        shelterUntil.remove(p)
+        removeNight(p)
     }
 
     private fun updateNight(p: ServerPlayer) {
@@ -116,6 +131,7 @@ object NightAndPack {
         }
         removeNight(p)
         if (p.isCreative || !PerkTargets.isActive(p) || PerkDownsideSuppression.isSuppressed(p, HunterPerks.Vampirism.id)) return
+        if ((shelterUntil[p] ?: 0L) > level.gameTime) return
         if (level.isBrightOutside && !level.isRaining && !p.isInWaterOrRain && level.canSeeSky(BlockPos.containing(p.eyePosition)))
             p.igniteForSeconds(2f)
     }

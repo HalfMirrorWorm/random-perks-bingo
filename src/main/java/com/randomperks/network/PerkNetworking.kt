@@ -42,6 +42,7 @@ object PerkNetworking {
         PayloadTypeRegistry.clientboundPlay().register(PerkCatalogS2C.ID, PerkCatalogS2C.CODEC)
         PayloadTypeRegistry.clientboundPlay().register(PerkAbilitySyncS2C.ID, PerkAbilitySyncS2C.CODEC)
         PayloadTypeRegistry.clientboundPlay().register(NavigationS2C.ID, NavigationS2C.CODEC)
+        PayloadTypeRegistry.clientboundPlay().register(WorkPreviewS2C.ID, WorkPreviewS2C.CODEC)
         PayloadTypeRegistry.clientboundPlay().register(GlowMarkS2C.ID, GlowMarkS2C.CODEC)
         PayloadTypeRegistry.clientboundPlay().register(WaterBucketTotemS2C.ID, WaterBucketTotemS2C.CODEC)
         PayloadTypeRegistry.serverboundPlay().register(PerkRequestC2S.ID, PerkRequestC2S.CODEC)

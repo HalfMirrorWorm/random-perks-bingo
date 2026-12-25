@@ -52,6 +52,10 @@ object CombatSkills {
         (entity.getAttached(until) ?: 0L) > entity.level().gameTime
 
     @JvmStatic
+    fun stunTicks(entity: LivingEntity) = if (::until.isInitialized)
+        ((entity.getAttached(until) ?: 0L) - entity.level().gameTime).coerceIn(0L, STUN.toLong()).toInt() else 0
+
+    @JvmStatic
     fun parrying(entity: LivingEntity): Boolean {
         if (entity !is Player || !withinWindow(entity.ticksUsingItem) ||
             !entity.useItem.`is`(Items.SHIELD) && MultitaskService.shield(entity) == null) return false
@@ -64,6 +68,10 @@ object CombatSkills {
         val attacker = damage.entity as? LivingEntity ?: return
         if (attacker === player || !attacker.isAlive || attacker.isSpectator) return
         disable(attacker, STUN)
+        player.level().playSound(null, player.x, player.y, player.z,
+            net.minecraft.sounds.SoundEvents.SHIELD_BLOCK, net.minecraft.sounds.SoundSource.PLAYERS, 0.9f, 1.65f)
+        val edge = player.eyePosition.add(player.lookAngle.scale(0.65))
+        player.level().sendParticles(ParticleTypes.ELECTRIC_SPARK, edge.x, edge.y - 0.25, edge.z, 14, 0.22, 0.23, 0.15, 0.12)
         if (attacker is ServerPlayer)
             attacker.sendSystemMessage(Component.translatable("random-perks-bingo.field.stun"), true)
         RecapService.recordTrigger(player, HunterPerks.Parry.id)
@@ -93,7 +101,13 @@ object CombatSkills {
     private fun nearest(owner: ServerPlayer, last: LivingEntity, seen: Set<LivingEntity>) =
         owner.level().getEntitiesOfClass(LivingEntity::class.java, last.boundingBox.inflate(8.0)) {
             it !in seen && eligible(owner, it) && it.distanceToSqr(last) <= 64 && last.hasLineOfSight(it)
-        }.minByOrNull { it.distanceToSqr(last) }
+        }.minWithOrNull(compareBy<LivingEntity> {
+            when (it) {
+                is net.minecraft.world.entity.monster.Enemy -> 0
+                is Player -> 1
+                else -> 2
+            }
+        }.thenBy { it.distanceToSqr(last) })
 
     /** 每发只创建一次飞行外观，沿途逐段碰撞。原弹射物仍由原版处理拾取、传送或爆炸。 */
     @JvmStatic
@@ -117,7 +131,12 @@ object CombatSkills {
         model.setPos(first.boundingBox.center)
         model.setPosRotInterpolationDuration(1)
         if (!level.addFreshEntity(model)) return
-        val power = (shot.deltaMovement.length() * 2).coerceIn(1.0, 6.0).toFloat()
+        val power = when {
+            shot is net.minecraft.world.entity.projectile.throwableitemprojectile.Snowball ->
+                if (PerkBoostQuery.isBigSnowball(shot)) 3f else 0f
+            shot is ThrowableItemProjectile && shot.item.`is`(Items.EGG) -> 0f
+            else -> (shot.deltaMovement.length() * 2).coerceIn(1.0, 6.0).toFloat()
+        }
         flights.add(Flight(model, owner, power, hit, next))
     }
 
@@ -143,7 +162,8 @@ object CombatSkills {
         model.setPos(end)
         level.sendParticles(ParticleTypes.CRIT, end.x, end.y, end.z, 4, 0.06, 0.06, 0.06, 0.02)
         if (end != goal) return true
-        target.hurtServer(level, owner.damageSources().thrown(model, owner), f.power)
+        if (f.power > 0f) target.hurtServer(level, owner.damageSources().thrown(model, owner), f.power)
+        else level.sendParticles(ParticleTypes.POOF, target.x, target.y + target.bbHeight * 0.5, target.z, 3, 0.1, 0.1, 0.1, 0.01)
         if (f.seen.size == 1) RecapService.recordTrigger(owner, HunterPerks.Ricochet.id)
         f.seen.add(target)
         if (f.seen.size > BOUNCES) return false

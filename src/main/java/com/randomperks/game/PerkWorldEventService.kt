@@ -60,6 +60,7 @@ object PerkWorldEventService {
     private fun isMatureCrop(state: BlockState): Boolean = PerkBoostQuery.isMatureCrop(state)
 
     fun register() {
+        ResourceLimits.register()
         // Fabric 的 AFTER_DAMAGE 只通知存活目标，致命一击在 AFTER_DEATH 单独结算。
         ServerLivingEntityEvents.AFTER_DAMAGE.register { entity, source, _, damageTaken, blocked ->
             if (!blocked && damageTaken > 0f) HunterPerks.StrikeIron.onHit(entity, source)

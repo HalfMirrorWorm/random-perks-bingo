@@ -181,7 +181,13 @@ object CursorRenderer {
             // 先算齐同组指针的投影，再决定交叉时的层次，避免让绘制顺序决定谁遮住谁。
             val boxes = frames.map { it.bounds }
             for (frame in frames) {
-                val alpha = frame.bounds.opacity * frame.bounds.cover(boxes)
+                val task = flights[frame.index]
+                val emphasis = when {
+                    task == null -> 0.58
+                    task.task == CursorTask.GATHER && !task.returning -> 0.82
+                    else -> 1.0
+                }
+                val alpha = frame.bounds.opacity * frame.bounds.cover(boxes) * emphasis
                 if (alpha <= 0.01) continue
                 val i = frame.index
                 val at = frame.at

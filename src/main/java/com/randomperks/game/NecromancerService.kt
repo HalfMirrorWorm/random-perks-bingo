@@ -55,7 +55,7 @@ object NecromancerService {
         spirit.setPersistenceRequired()
         spirit.skipDropExperience()
         spirit.customName = player.name.copy().append(" · ").append(victim.type.description)
-        spirit.isCustomNameVisible = true
+        spirit.isCustomNameVisible = false
         if (!level.addFreshEntity(spirit)) return
         followers.getOrPut(player.uuid) { mutableListOf() }.add(spirit)
         level.sendParticles(ParticleTypes.SOUL, spirit.x, spirit.y + 0.5, spirit.z, 12, 0.3, 0.4, 0.3, 0.03)
@@ -82,7 +82,20 @@ object NecromancerService {
             mob.setYHeadRot(yaw)
             mob.setYBodyRot(yaw)
             mob.deltaMovement = Vec3.ZERO
-            if (target != null && target.isAlive && delta.lengthSqr() < 3.24) {
+            val ranged = mob is net.minecraft.world.entity.monster.skeleton.AbstractSkeleton &&
+                mob !is net.minecraft.world.entity.monster.skeleton.WitherSkeleton
+            if (target != null && target.isAlive && ranged && delta.lengthSqr() <= 12 * 12 && mob.hasLineOfSight(target)) {
+                if ((time + 10 * index) % 30 == 0L) {
+                    val start = mob.eyePosition
+                    val beam = target.boundingBox.center.subtract(start)
+                    val steps = (beam.length() * 2).toInt().coerceIn(2, 18)
+                    for (i in 1..steps) {
+                        val point = start.add(beam.scale(i.toDouble() / steps))
+                        level.sendParticles(ParticleTypes.SOUL_FIRE_FLAME, point.x, point.y, point.z, 1, 0.0, 0.0, 0.0, 0.0)
+                    }
+                    target.hurtServer(level, mob.damageSources().mobAttack(mob), 4f)
+                }
+            } else if (target != null && target.isAlive && delta.lengthSqr() < 3.24) {
                 if ((time + 10 * index) % 20 == 0L && mob.hasLineOfSight(target)) {
                     target.hurtServer(level, mob.damageSources().mobAttack(mob), 4f)
                     level.sendParticles(ParticleTypes.SOUL, target.x, target.y + 0.6, target.z, 4, 0.2, 0.2, 0.2, 0.02)

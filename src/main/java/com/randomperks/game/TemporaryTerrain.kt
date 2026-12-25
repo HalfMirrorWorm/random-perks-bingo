@@ -100,6 +100,8 @@ object TemporaryTerrain {
     @JvmStatic fun freeze(victim: LivingEntity) {
         if (!victim.isAlive) return
         CombatSkills.disable(victim, FREEZE_TICKS)
+        victim.level().playSound(null, victim.blockPosition(), net.minecraft.sounds.SoundEvents.GLASS_BREAK,
+            net.minecraft.sounds.SoundSource.PLAYERS, 0.6f, 1.4f)
         victim.ticksFrozen = maxOf(victim.ticksFrozen, FREEZE_TICKS * 2)
         (victim.level() as? ServerLevel)?.sendParticles(ParticleTypes.SNOWFLAKE, victim.x, victim.eyeY, victim.z,
             18, 0.45, 0.45, 0.45, 0.05)
@@ -145,6 +147,24 @@ object TemporaryTerrain {
             val at = kotlin.math.abs(expiry)
             if (at <= now) now + 20 else at
         } ?: Long.MAX_VALUE
+
+    private fun warn(level: ServerLevel) {
+        val now = level.gameTime
+        if (now % 10 != 0L) return
+        val map = level.getAttached(cells) ?: return
+        if ((schedules[level]?.takeIf { it.cells === map }?.at ?: 0) > now + 60) return
+        for ((key, deadline) in map) {
+            val left = kotlin.math.abs(deadline) - now
+            if (left !in 1..60 || deadline < 0 && left > 30) continue
+            val pos = BlockPos.of(key.toLong())
+            if (!level.hasChunk(pos.x shr 4, pos.z shr 4) || restore(level.getBlockState(pos).block, deadline) == null) continue
+            level.sendParticles(if (deadline > 0) ParticleTypes.END_ROD else ParticleTypes.SNOWFLAKE,
+                pos.x + 0.5, pos.y + 1.02, pos.z + 0.5, if (left <= 20) 6 else 3, 0.32, 0.02, 0.32, 0.005)
+            if (left <= 10 && level.players().any { it.blockPosition().below() == pos })
+                level.playSound(null, pos, net.minecraft.sounds.SoundEvents.GLASS_HIT,
+                    net.minecraft.sounds.SoundSource.BLOCKS, 0.6f, 1.5f)
+        }
+    }
 
     private fun expire(level: ServerLevel, reset: Boolean) {
         val current = level.getAttached(cells) ?: return
@@ -207,7 +227,10 @@ object TemporaryTerrain {
         UseBlockCallback.EVENT.register { p, _, hand, hit -> use(p, hand, hit) }
         UseItemCallback.EVENT.register { p, _, hand -> use(p, hand, null) }
         ServerTickEvents.END_SERVER_TICK.register { server ->
-            for (level in server.allLevels) expire(level, false)
+            for (level in server.allLevels) {
+                warn(level)
+                expire(level, false)
+            }
             server.playerList.players.forEach(::returnDue)
         }
     }

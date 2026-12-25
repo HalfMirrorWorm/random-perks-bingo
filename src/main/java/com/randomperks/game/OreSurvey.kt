@@ -100,21 +100,38 @@ object OreSurvey {
         val target = otherVein(scan.origin, scan.found).asSequence().filter {
             scan.level.hasChunk(it.x shr 4, it.z shr 4) && scan.matches(scan.level.getBlockState(it))
         }.minByOrNull { it.distSqr(scan.origin) }
-        val prefix = "random-perks-bingo.extra."
-        val label = if (target == null) Component.translatable(prefix + "none") else {
-            val dir = heading(target.x + 0.5 - player.x, target.z + 0.5 - player.z)
-            val dy = target.y - player.blockY
-            Component.translatable(prefix + "vein", scan.block.name, Component.translatable(prefix + dir),
-                sqrt(target.distToCenterSqr(player.position())).roundToInt(), if (dy > 0) "+$dy" else dy.toString())
+        if (target == null) {
+            signals.remove(player.uuid)
+            player.sendSystemMessage(Component.translatable("random-perks-bingo.extra.none"), true)
+        } else {
+            val signal = Signal(player.level(), target, scan.block, player.level().gameTime + 200)
+            signals[player.uuid] = signal
+            point(player, signal)
         }
-        player.sendSystemMessage(label, true)
         RecapService.recordTrigger(player, DelverPerks.Prospector.id)
+    }
+
+    private data class Signal(val level: Level, val pos: BlockPos, val block: Block, val until: Long)
+    private val signals = mutableMapOf<UUID, Signal>()
+    private fun point(p: ServerPlayer, s: Signal) {
+        val dir = heading(s.pos.x + 0.5 - p.x, s.pos.z + 0.5 - p.z)
+        val dy = s.pos.y - p.blockY
+        p.sendSystemMessage(Component.translatable("random-perks-bingo.extra.vein", s.block.name,
+            Component.translatable("random-perks-bingo.extra.$dir"),
+            sqrt(s.pos.distToCenterSqr(p.position())).roundToInt(), if (dy > 0) "+$dy" else dy.toString()), true)
     }
 
     fun register() {
         ServerLifecycleEvents.SERVER_STOPPED.register { clear() }
-        ServerPlayerEvents.LEAVE.register { pending.remove(it.uuid) }
+        ServerPlayerEvents.LEAVE.register { pending.remove(it.uuid); signals.remove(it.uuid) }
         ServerTickEvents.END_SERVER_TICK.register { server ->
+            if (server.tickCount % 20 == 0) signals.entries.removeIf { (id, s) ->
+                val p = server.playerList.getPlayer(id)
+                if (p == null || !PerkTargets.isActive(p) || p.level() !== s.level || s.level.gameTime >= s.until ||
+                    !RiskPerks.has(p, DelverPerks.Prospector.id) || !s.level.hasChunk(s.pos.x shr 4, s.pos.z shr 4) ||
+                    family(s.level.getBlockState(s.pos).block) != family(s.block)) true
+                else { point(p, s); false }
+            }
             pending.entries.removeIf { (id, scan) ->
                 val player = server.playerList.getPlayer(id)
                 when {
@@ -128,5 +145,5 @@ object OreSurvey {
     }
 
     internal fun scanning(p: ServerPlayer) = pending[p.uuid]?.level === p.level()
-    fun clear() = pending.clear()
+    fun clear() { pending.clear(); signals.clear() }
 }

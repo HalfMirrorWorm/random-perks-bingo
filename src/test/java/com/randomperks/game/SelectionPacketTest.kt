@@ -22,6 +22,13 @@ class SelectionPacketTest {
         @BeforeAll @JvmStatic fun load() = TestItemRegistry.load()
     }
 
+    @Test fun `workstation preview and clear preserve menu identity`() {
+        for (text in listOf(Component.translatable("random-perks-bingo.balance.extract").append(" Silk Touch"), null)) {
+            val packet = WorkPreviewS2C(17, text)
+            assertEquals(packet, roundTrip(WorkPreviewS2C.CODEC, packet))
+        }
+    }
+
     private val token = UUID.randomUUID()
     private val stack = ItemStack(Items.DIAMOND, 7)
     private val view = InventorySelection("transfer", UUID.randomUUID(), listOf(stack.copy(), ItemStack.EMPTY), token)

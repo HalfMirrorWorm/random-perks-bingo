@@ -76,6 +76,7 @@ object RandomPerksMod : ModInitializer {
         com.randomperks.game.MultitaskService.register()
         com.randomperks.game.PortalService.register()
         com.randomperks.game.GardenService.register()
+        com.randomperks.game.WorkPreview.register()
         com.randomperks.game.TemporaryTerrain.register()
         com.randomperks.game.Exploration.register()
         com.randomperks.game.NavigatorService.register()

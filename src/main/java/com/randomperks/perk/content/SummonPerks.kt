@@ -539,6 +539,7 @@ object SummonPerks {
         override val rarity = PerkRarity.PURPLE
         override val archetype = PerkArchetype.SUMMON
         override fun icon() = ItemStack(Items.BONE)
+        override fun onAcquire(ctx: PerkContext) = PerkEffects.giveStack(ctx.player, ItemStack(Items.BONE, 3))
         override fun onRemove(ctx: PerkContext) = com.randomperks.game.NightAndPack.removePack(ctx.player.uuid)
     }
 

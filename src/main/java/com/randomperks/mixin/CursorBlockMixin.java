@@ -13,7 +13,10 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 public abstract class CursorBlockMixin {
     @Inject(method = "setBlockState", at = @At("RETURN"))
     private void randomperks$invalidate(BlockPos pos, BlockState state, int flags, CallbackInfoReturnable<BlockState> cir) {
-        if (cir.getReturnValue() != null)
-            CursorSections.changed(((LevelChunk)(Object)this).getLevel(), pos);
+        if (cir.getReturnValue() != null) {
+            var level = ((LevelChunk)(Object)this).getLevel();
+            com.randomperks.game.ResourceLimits.changed(level, pos, cir.getReturnValue().getBlock(), state.getBlock());
+            CursorSections.changed(level, pos);
+        }
     }
 }

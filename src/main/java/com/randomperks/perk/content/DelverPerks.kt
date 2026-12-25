@@ -637,6 +637,7 @@ object DelverPerks {
         override val rarity = PerkRarity.BLUE
         override val archetype = PerkArchetype.DELVER
         override fun icon() = ItemStack(Items.COPPER_ORE)
+        override fun onAcquire(ctx: PerkContext) = PerkEffects.giveStack(ctx.player, ItemStack(Items.IRON_ORE))
     }
 
     /** 掘地三尺 */

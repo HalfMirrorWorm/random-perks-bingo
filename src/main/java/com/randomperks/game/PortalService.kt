@@ -76,12 +76,12 @@ object PortalService {
     @JvmStatic fun marked(stack: ItemStack) = stack.`is`(Items.CROSSBOW) &&
         stack.get(DataComponents.CUSTOM_DATA)?.copyTag()?.getBooleanOr(KEY, false) == true
 
-    private fun usable(level: ServerLevel, face: PortalFace, owner: ServerPlayer? = null): Boolean {
+    fun usable(level: net.minecraft.world.level.Level, face: PortalFace, owner: ServerPlayer? = null): Boolean {
         for (pos in listOf(face.base, face.top)) {
             val front = pos.relative(face.normal)
             if (!level.hasChunk(pos.x shr 4, pos.z shr 4) || !level.hasChunk(front.x shr 4, front.z shr 4) ||
                 !level.isInsideBuildHeight(front) || !level.worldBorder.isWithinBounds(front) ||
-                !level.worldBorder.isWithinBounds(pos) || owner?.mayInteract(level, pos) == false) return false
+                !level.worldBorder.isWithinBounds(pos) || owner?.mayInteract(owner.level(), pos) == false) return false
             val wall = level.getBlockState(pos)
             val space = level.getBlockState(front)
             if (!wall.isCollisionShapeFullBlock(level, pos) || !space.getCollisionShape(level, front).isEmpty ||

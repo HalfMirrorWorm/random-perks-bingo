@@ -53,6 +53,8 @@ object WaterSkipRules {
         val origin = player.position().subtract(movement)
         val top = surface(player.level(), origin) ?: return
         player.resetFallDistance()
+        player.level().playSound(null, player.blockPosition(), net.minecraft.sounds.SoundEvents.PLAYER_SPLASH,
+            net.minecraft.sounds.SoundSource.PLAYERS, 0.18f, 1.4f)
         player.level().sendParticles(ParticleTypes.SPLASH, origin.x, top, origin.z, 9, 0.16, 0.03, 0.16, 0.06)
         RecapService.recordTrigger(player, SwiftPerks.WaterSkip.id)
     }

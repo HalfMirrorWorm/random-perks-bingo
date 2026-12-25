@@ -913,9 +913,17 @@ object HunterPerks {
             val attacker = source.entity as? ServerPlayer ?: return
             val stack = reward(PerkStateManager.get(attacker.uuid), source) ?: return
             val world = victim.level() as? ServerLevel ?: return
+            val used = com.randomperks.game.ResourceLimits.used(victim)
+            if (used >= com.randomperks.game.ResourceLimits.IRON) return
             val drop = ItemEntity(world, victim.x, victim.y, victim.z, stack)
             drop.setDefaultPickUpDelay()
-            if (world.addFreshEntity(drop)) RecapService.recordTrigger(attacker, id)
+            if (world.addFreshEntity(drop)) {
+                val left = com.randomperks.game.ResourceLimits.IRON - used - 1
+                com.randomperks.game.ResourceLimits.record(victim, used + 1)
+                if (used == 0 || left == 0) attacker.sendSystemMessage(net.minecraft.network.chat.Component.translatable(
+                    "random-perks-bingo.balance.iron_left", left), true)
+                RecapService.recordTrigger(attacker, id)
+            }
         }
     }
 
@@ -967,7 +975,8 @@ object HunterPerks {
         override val rarity = PerkRarity.RED
         override val archetype = PerkArchetype.HUNTER
         override fun icon() = ItemStack(Items.REDSTONE)
-        override fun onRemove(ctx: PerkContext) = com.randomperks.game.NightAndPack.removeNight(ctx.player)
+        override fun onAcquire(ctx: PerkContext) = com.randomperks.game.NightAndPack.shelter(ctx.player)
+        override fun onRemove(ctx: PerkContext) = com.randomperks.game.NightAndPack.remove(ctx.player)
     }
 
     fun registerAll() {

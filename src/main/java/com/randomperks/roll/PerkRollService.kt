@@ -15,6 +15,12 @@ object PerkRollService {
     internal fun excludedIds(state: PlayerPerkState, extraExcluded: Set<String>): Set<String> {
         val excluded = state.ownedPerks.mapTo(mutableSetOf()) { it.id }
         excluded.addAll(extraExcluded)
+        val roster = com.randomperks.hook.BingoCardAccess.current?.teams?.values?.firstOrNull { team ->
+            team.players.any { it.uuid == state.uuid }
+        }?.players
+        if (roster?.size == 1) excluded.add("summon_flying_cat")
+        if (state.hasPerk("artisan_endurance")) excluded.add("delver_salvage")
+        if (state.hasPerk("delver_salvage")) excluded.add("artisan_endurance")
         state.pendingOffers.forEach { excluded.addAll(it) }
         return excluded
     }

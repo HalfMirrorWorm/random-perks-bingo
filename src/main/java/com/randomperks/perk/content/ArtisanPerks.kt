@@ -638,6 +638,7 @@ object ArtisanPerks {
         override val rarity = PerkRarity.PURPLE
         override val archetype = PerkArchetype.ARTISAN
         override fun icon() = ItemStack(Items.GRINDSTONE)
+        override fun onAcquire(ctx: PerkContext) = PerkEffects.giveStack(ctx.player, ItemStack(Items.BOOK))
     }
 
     /** 磁力棒 */
@@ -675,6 +676,7 @@ object ArtisanPerks {
         override val rarity = PerkRarity.RED
         override val archetype = PerkArchetype.ARTISAN
         override fun icon() = ItemStack(Items.ANVIL)
+        override fun onRemove(ctx: PerkContext) = com.randomperks.game.RiskPerks.clearWear(ctx.player)
     }
 
     /** 背包即生命 */

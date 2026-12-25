@@ -6,8 +6,6 @@ import com.llamalad7.mixinextras.sugar.Local;
 import com.randomperks.game.MaterialRecovery;
 import com.randomperks.game.RiskPerks;
 import net.minecraft.server.level.ServerLevel;
-import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
 import org.spongepowered.asm.mixin.Mixin;
@@ -17,10 +15,9 @@ import java.util.function.Consumer;
 
 @Mixin(ItemStack.class)
 public abstract class ToolBreakMixin {
-    @Inject(method = "processDurabilityChange", at = @At("HEAD"), cancellable = true)
-    private void randomperks$durability(int damage, ServerLevel level, ServerPlayer player,
-            CallbackInfoReturnable<Integer> cir) {
-        if (damage > 0 && player != null && RiskPerks.infinite(player)) cir.setReturnValue(0);
+    @com.llamalad7.mixinextras.injector.ModifyReturnValue(method = "processDurabilityChange", at = @At("RETURN"))
+    private int randomperks$durability(int actual, @Local(argsOnly = true) ServerPlayer player) {
+        return player == null ? actual : RiskPerks.protect(player, actual);
     }
 
     @WrapOperation(method = "applyDamage", at = @At(value = "INVOKE",

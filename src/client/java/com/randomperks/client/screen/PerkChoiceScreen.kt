@@ -30,7 +30,21 @@ class PerkChoiceScreen(
             val key = "random-perks-bingo.perk.${option.id}"
             PerkChoiceLayout.Card(
                 Component.translatable("$key.name").string,
-                perkDescription(option.id).string,
+                perkDescription(option.id).string + if (option.id == "hunter_vampirism") {
+                    val level = net.minecraft.client.Minecraft.getInstance().level
+                    if (level == null) "" else {
+                        val time = level.overworldClockTime.mod(24000L)
+                        val key = when {
+                            level.dimensionType().hasFixedTime() -> "fixed"
+                            time in 13000L..22999L -> "until_day"
+                            else -> "until_night"
+                        }
+                        val ticks = if (time in 13000L..22999L) 23000 - time else (13000 - time).mod(24000L)
+                        val seconds = (ticks + 19) / 20
+                        " " + Component.translatable("random-perks-bingo.balance.$key",
+                            (seconds / 60).toString() + ":" + (seconds % 60).toString().padStart(2, '0')).string
+                    }
+                } else "",
                 option.storable && ScreenStyle.rarity(option.rarityOrdinal) != PerkRarity.MYTHIC,
             )
         }

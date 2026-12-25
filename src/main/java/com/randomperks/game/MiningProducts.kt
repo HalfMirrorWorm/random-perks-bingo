@@ -40,7 +40,11 @@ object MiningProducts {
             }
         }
 
+    internal fun raw(item: net.minecraft.world.item.Item) = item === net.minecraft.world.item.Items.RAW_IRON ||
+        item === net.minecraft.world.item.Items.RAW_GOLD || item === net.minecraft.world.item.Items.RAW_COPPER
+
     internal fun product(level: net.minecraft.server.level.ServerLevel, item: net.minecraft.world.item.Item): net.minecraft.world.item.Item? {
+        if (!raw(item)) return null
         val input = SingleRecipeInput(ItemStack(item))
         return level.getServer().recipeManager.getRecipeFor(RecipeType.SMELTING, input, level)
             .orElse(null)?.value()?.assemble(input)?.item
@@ -55,12 +59,12 @@ object MiningProducts {
     /** 从实际掉落物出发，保留时运数量。只处理无额外数据的材料，不熔掉装备和容器内容。 */
     @JvmStatic
     fun smelt(player: ServerPlayer, held: ItemStack, drops: List<ItemStack>): List<ItemStack> {
-        if (drops.isEmpty() || player.isCreative || CursorSurvey.breakingFor === player && !CursorSurvey.smelting || silk(held) ||
+        if (drops.isEmpty() || player.isCreative || (if (CursorSurvey.breakingFor === player) !CursorSurvey.smelting else player.isShiftKeyDown) || silk(held) ||
             PerkStateManager.get(player.uuid)?.hasPerk(DelverPerks.AutoSmelt.id) != true) return drops
         val level = player.level()
         var changed = false
         val result = drops.flatMap { drop ->
-            if (drop.isEmpty || drop.isDamageableItem || !drop.componentsPatch.isEmpty) return@flatMap listOf(drop)
+            if (!raw(drop.item) || drop.isEmpty || drop.isDamageableItem || !drop.componentsPatch.isEmpty) return@flatMap listOf(drop)
             val input = SingleRecipeInput(drop.copyWithCount(1))
             val recipe = level.getServer().recipeManager.getRecipeFor(RecipeType.SMELTING, input, level)
                 .orElse(null)?.value() ?: return@flatMap listOf(drop)

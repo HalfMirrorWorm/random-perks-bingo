@@ -92,19 +92,28 @@ object RelicService {
         return candidates.filter { family(it) != family(source) }
     }
 
-    fun reward(player: ServerPlayer, source: ResourceKey<LootTable>, pos: BlockPos) {
+    private val origins = listOf("dungeon", "mineshaft", "stronghold", "desert_pyramid", "jungle_pyramid",
+        "mansion", "buried_treasure", "shipwreck", "ancient_city", "end_city")
+
+    fun reward(player: ServerPlayer, source: ResourceKey<LootTable>, pos: BlockPos): net.minecraft.network.chat.Component? {
         val level = player.level()
         val params = LootParams.Builder(level).withParameter(LootContextParams.ORIGIN, Vec3.atCenterOf(pos))
             .withParameter(LootContextParams.THIS_ENTITY, player).withLuck(player.luck).create(LootContextParamSets.CHEST)
         val lookup = level.getServer().reloadableRegistries()
         val pool = otherStructures(source).toMutableList()
         while (pool.isNotEmpty()) {
-            val table = lookup.getLootTable(pool.removeAt(player.random.nextInt(pool.size)))
+            val key = pool.removeAt(player.random.nextInt(pool.size))
+            val table = lookup.getLootTable(key)
             val rolls = table.getRandomItems(params, player.random.nextLong()).filterNot { it.isEmpty }
             if (rolls.isEmpty()) continue
-            PerkEffects.giveStack(player, rolls[player.random.nextInt(rolls.size)].copyWithCount(1))
+            val reward = rolls[player.random.nextInt(rolls.size)].copyWithCount(1)
+            val name = reward.hoverName.copy()
+            val origin = origins[candidates.indexOf(key)]
+            PerkEffects.giveStack(player, reward)
             RecapService.recordTrigger(player, SeekerPerks.PrivateLoot.id)
-            return
+            return net.minecraft.network.chat.Component.translatable("random-perks-bingo.balance.private",
+                net.minecraft.network.chat.Component.translatable("random-perks-bingo.structure.$origin"), name)
         }
+        return null
     }
 }

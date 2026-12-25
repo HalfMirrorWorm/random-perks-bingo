@@ -52,14 +52,18 @@ object SurfaceRoute {
     fun clear() {
         search = null
         previousLevel = null
+        lastFailure = null
         retry = 0
         path = emptyList()
     }
+
+    private var lastFailure: BlockPos? = null
 
     fun tick(client: Minecraft) {
         val level = client.level
         val player = client.player
         if (level == null || player == null || player.isSpectator || !ClientPerkFlags.has(SeekerPerks.SurfaceRoute.id) ||
+            ClientPerkFlags.has(SeekerPerks.Navigator.id) && com.randomperks.game.Exploration.usingAtlas(player) ||
             !level.dimensionType().hasSkyLight() || level.dimensionType().hasCeiling() ||
             level.canSeeSky(player.blockPosition().above())) {
             clear()
@@ -82,6 +86,10 @@ object SurfaceRoute {
         search = null
         path = result
         retry = if (path.isEmpty()) 60 else 12
-        if (path.isEmpty()) player.sendOverlayMessage(Component.translatable("random-perks-bingo.field.no_exit"))
+        if (path.isNotEmpty()) lastFailure = null
+        else if (lastFailure?.let { it.distSqr(pos) < 64.0 } != true) {
+            lastFailure = pos
+            player.sendOverlayMessage(Component.translatable("random-perks-bingo.field.no_exit"))
+        }
     }
 }

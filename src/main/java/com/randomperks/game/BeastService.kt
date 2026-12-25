@@ -12,6 +12,7 @@ import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents
 import net.fabricmc.fabric.api.event.player.UseEntityCallback
 import net.minecraft.core.particles.ParticleTypes
 import net.minecraft.network.chat.Component
+import net.minecraft.server.level.ServerLevel
 import net.minecraft.server.level.ServerPlayer
 import net.minecraft.world.InteractionHand
 import net.minecraft.world.InteractionResult
@@ -55,11 +56,10 @@ object BeastService {
         for (pool in (table as LootAccess.Pools).`randomperks$pools`()) pool.entries.forEach(::walk)
     }
 
-    private fun matches(player: ServerPlayer, mob: Mob, stack: ItemStack): Boolean {
-        val key = mob.lootTable.orElse(null) ?: return false
+    private fun diet(player: ServerPlayer, mob: Mob): Set<Item> {
+        val key = mob.lootTable.orElse(null) ?: return emptySet()
         val table = player.level().getServer().reloadableRegistries().getLootTable(key)
-        val items = food.getOrPut(table) { mutableSetOf<Item>().also { collect(table, mutableSetOf(), it) } }
-        return stack.item in items
+        return food.getOrPut(table) { mutableSetOf<Item>().also { collect(table, mutableSetOf(), it) } }
     }
 
     private fun use(player: Player, mob: Mob, hand: InteractionHand): InteractionResult {
@@ -91,7 +91,7 @@ object BeastService {
             if (old?.pet == true || old != null && !tame || mob is OwnableEntity && mob.ownerReference != null ||
                 mob.isPassenger || mob.isVehicle || mob.isNoAi) return InteractionResult.PASS
             if (tame) {
-                if (!matches(player, mob, stack)) return InteractionResult.PASS
+                if (stack.item !in diet(player, mob)) return InteractionResult.PASS
                 stack.consume(1, player)
             }
             mob.navigation.stop()
@@ -134,12 +134,33 @@ object BeastService {
         }
     }
 
+    private val hinted = WeakHashMap<ServerPlayer, Int>()
+    private fun hint(p: ServerPlayer) {
+        if (!RiskPerks.has(p, SummonPerks.BeastTamer.id) || !PerkControls.allowed(p)) return
+        val eye = p.eyePosition
+        val end = eye.add(p.lookAngle.scale(6.0))
+        val mob = p.level().getEntitiesOfClass(Mob::class.java, p.boundingBox.inflate(6.0)) {
+            it.isAlive && it.boundingBox.inflate(0.1).clip(eye, end).isPresent
+        }.minByOrNull { it.distanceToSqr(p) }
+        if (mob == null) { hinted.remove(p); return }
+        if (hinted[p] == mob.id || controlled(mob) || NecromancerService.isFollower(mob) ||
+            PerkBoss.isBoss(mob.javaClass) || !p.hasLineOfSight(mob) || mob.isNoAi ||
+            mob is OwnableEntity && mob.ownerReference != null) return
+        hinted[p] = mob.id
+        val item = diet(p, mob).firstOrNull() ?: return
+        p.sendSystemMessage(Component.translatable("random-perks-bingo.balance.diet", mob.name, ItemStack(item).hoverName), true)
+    }
+
     fun register() {
         UseEntityCallback.EVENT.register { player, _, hand, entity, _ ->
             if (entity is Mob) use(player, entity, hand) else InteractionResult.PASS
         }
         ServerLivingEntityEvents.AFTER_DAMAGE.register { victim, _, _, taken, _ ->
-            if (taken > 0f && victim is Mob && bonds[victim]?.pet == false) bonds.remove(victim)
+            if (taken > 0f && victim is Mob && bonds[victim]?.pet == false) {
+                bonds.remove(victim)
+                (victim.level() as? ServerLevel)?.sendParticles(ParticleTypes.CRIT, victim.x, victim.eyeY,
+                    victim.z, 7, 0.2, 0.15, 0.2, 0.1)
+            }
         }
         ServerLivingEntityEvents.ALLOW_DAMAGE.register { victim, source, _ ->
             val mob = source.entity as? Mob
@@ -149,10 +170,13 @@ object BeastService {
         ServerPlayerEvents.LEAVE.register { p -> bonds.entries.removeIf { it.value.owner == p.uuid } }
         ServerLifecycleEvents.SERVER_STOPPED.register { clearAll() }
         ServerTickEvents.END_SERVER_TICK.register { server ->
+            if (server.tickCount % 10 == 0) server.playerList.players.forEach(::hint)
             if (server.tickCount % 2 == 0) for ((mob, bond) in bonds.toList()) {
                 val owner = server.playerList.getPlayer(bond.owner)
                 if (!mob.isAlive || owner == null || owner.level() !== mob.level()) bonds.remove(mob)
                 else if (bond.pet && PerkTargets.isActive(owner)) follow(mob, owner, server.tickCount)
+                else if (!bond.pet && server.tickCount % 30 == 0)
+                    owner.level().sendParticles(ParticleTypes.ENCHANT, mob.x, mob.eyeY + 0.3, mob.z, 3, 0.2, 0.1, 0.2, 0.05)
             }
         }
     }

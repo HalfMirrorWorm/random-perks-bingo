@@ -184,6 +184,7 @@ internal object CursorActions {
         val perks = PerkStateManager.get(p.uuid) ?: return false
         if (site.use in listOf(Use.MINE, Use.SILK, Use.SMELT, Use.SLICE)) {
             if (site.use == Use.SMELT && !perks.hasPerk(com.randomperks.perk.content.DelverPerks.AutoSmelt.id)) return false
+            if (site.use == Use.SLICE && ResourceLimits.placedFruit(level, pos)) return false
             if (!survey.mine(p, site, item, tool)) return false
             if (site.use == Use.SLICE && perks.hasPerk(HarvestPerks.FruitNinja.id))
                 GardenService.fruit(state.block)?.let { PerkEffects.giveStack(p, ItemStack(it)) }

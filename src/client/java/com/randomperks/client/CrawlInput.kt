@@ -25,6 +25,8 @@ class SneakTaps {
         return true
     }
 
+    fun progress(nowMillis: Long) = if (nowMillis - lastPress in 0..500) presses else 0
+
     fun reset() {
         down = false
         presses = 0
@@ -33,6 +35,7 @@ class SneakTaps {
 
 object CrawlInput {
     private val taps = SneakTaps()
+    internal fun progress() = taps.progress(System.nanoTime() / 1_000_000L)
 
     private fun acceptsInput(client: Minecraft): Boolean {
         val player = client.player ?: return false

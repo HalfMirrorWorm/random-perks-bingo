@@ -29,12 +29,23 @@ object RiskPerks {
     else PerkSession.isEnabled() && PerkStateManager.get(player.uuid)?.hasPerk(id) == true
 
     @JvmStatic fun levelism(player: Player) = has(player, HunterPerks.Levelism.id)
+    private val wearUntil = java.util.WeakHashMap<ServerPlayer, Long>()
+
+    @JvmStatic fun protect(player: ServerPlayer, damage: Int): Int {
+        if (damage <= 0 || !infinite(player)) return damage
+        wearUntil[player] = player.level().gameTime + 60
+        return 0
+    }
+
+    fun clearWear(p: ServerPlayer) { wearUntil.remove(p) }
+    internal fun wearActive(p: ServerPlayer) = (wearUntil[p] ?: 0L) > p.level().gameTime &&
+        !PerkDownsideSuppression.isSuppressed(p, ArtisanPerks.Endurance.id)
+
     @JvmStatic fun infinite(player: Player) = has(player, ArtisanPerks.Endurance.id)
 
     @JvmStatic
     fun exhaustion(player: Player, amount: Float): Float =
-        if (amount > 0 && player is ServerPlayer && infinite(player) &&
-            !PerkDownsideSuppression.isSuppressed(player, ArtisanPerks.Endurance.id)) amount * 2 else amount
+        if (amount > 0 && player is ServerPlayer && infinite(player) && wearActive(player)) amount * 2 else amount
 
     internal fun behind(yaw: Float, offset: Vec3): Boolean {
         val length = offset.horizontalDistance()
@@ -68,7 +79,13 @@ object RiskPerks {
         adjust(p, Attributes.MAX_HEALTH, lifeId, 0.0, AttributeModifier.Operation.ADD_VALUE)
 
     fun register() {
-        ServerLivingEntityEvents.AFTER_DAMAGE.register { target, _, _, taken, _ ->
+        ServerLivingEntityEvents.AFTER_DAMAGE.register { target, source, _, taken, _ ->
+            val attacker = source.entity as? ServerPlayer
+            if (taken > 0 && attacker != null && source.directEntity === attacker &&
+                source.`is`(net.minecraft.world.damagesource.DamageTypes.PLAYER_ATTACK) && backstab(attacker, target)) {
+                attacker.level().playSound(null, target.blockPosition(), net.minecraft.sounds.SoundEvents.PLAYER_ATTACK_CRIT,
+                    net.minecraft.sounds.SoundSource.PLAYERS, 0.55f, 1.6f)
+            }
             if (target is ServerPlayer && taken > 0 && target.experienceLevel > 0 && levelism(target) &&
                 !PerkDownsideSuppression.isSuppressed(target, HunterPerks.Levelism.id)) target.giveExperienceLevels(-1)
         }
@@ -80,7 +97,10 @@ object RiskPerks {
                     for (stat in levelStats) adjust(p, stat, levelId, bonus, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL)
                 }
                 if (state.hasPerk(ArtisanPerks.LifePack.id)) {
+                    val before = p.health
                     adjust(p, Attributes.MAX_HEALTH, lifeId, freeSlots(p) * 2.0, AttributeModifier.Operation.ADD_VALUE)
+                    if (p.health < before) p.sendSystemMessage(net.minecraft.network.chat.Component.translatable(
+                        "random-perks-bingo.balance.pack_loss", kotlin.math.ceil(before - p.health).toInt()), true)
                 }
             }
         }

@@ -229,9 +229,29 @@ object Exploration {
         if (atlas) NavigatorService.focus(p, null)
     }
 
+    private val hints = java.util.WeakHashMap<ServerPlayer, BlockPos>()
+
+    /** 只给短距离线索。精确光柱仍然需要手持藏宝图。 */
+    private fun hint(p: ServerPlayer) {
+        if (!RiskPerks.has(p, SeekerPerks.TreasureHunter.id) || p.tickCount % 40 !in 0..4) return
+        val level = p.level()
+        val here = p.blockPosition()
+        if (hints[p]?.let { it.distSqr(here) < 48 * 48 } == true) return
+        for (x in (here.x - 32 shr 4)..(here.x + 32 shr 4)) for (z in (here.z - 32 shr 4)..(here.z + 32 shr 4)) {
+            val chunk = level.chunkSource.getChunkNow(x, z) ?: continue
+            val chest = chunk.blockEntities.values.filterIsInstance<ChestBlockEntity>().firstOrNull {
+                it.lootTable == Loot.BURIED_TREASURE && it.blockPos.distSqr(here) <= 32 * 32
+            } ?: continue
+            hints[p] = chest.blockPos
+            p.sendSystemMessage(Component.translatable("random-perks-bingo.balance.near_treasure"), true)
+            return
+        }
+    }
+
     private fun update(p: ServerPlayer) {
         val map = atlas(p)
         if (map != null) {
+            if (p.level().getServer().tickCount < (cooldown[p.uuid] ?: -10) + 4) return
             val options = available(p.level())
             val kind = selected(map)?.takeIf { it in options } ?: options.firstOrNull()?.also { select(map, it) }
             if (kind != null) locate(p, map, kind, true)
@@ -242,6 +262,7 @@ object Exploration {
         }
         if (active[p.uuid]?.atlas == true) active.remove(p.uuid)
         val treasure = treasure(p)
+        if (treasure == null) hint(p)
         val pos = treasure?.let(::marker)?.let { check(p.level(), it) }
         light(p, pos)
         if (treasure != null && pos == null) locate(p, treasure, TREASURE, false)
@@ -306,6 +327,7 @@ object Exploration {
         choices.clear()
         maps.clear()
         exhausted.clear()
+        hints.clear()
         cooldown.clear()
         turn = 0
     }

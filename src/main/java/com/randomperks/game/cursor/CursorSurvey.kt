@@ -215,7 +215,8 @@ internal class CursorSurvey {
                 if (block === Blocks.COBWEB && sword != null) offer(Items.STRING, Use.MINE, sword.item)
                 if (shears && perks.hasPerk(HarvestPerks.Cuttings.id))
                     offer(GardenService.sapling(block), Use.CUT, Items.SHEARS)
-                if (sword != null && perks.hasPerk(HarvestPerks.FruitNinja.id))
+                if (sword != null && GardenService.fruit(block) != null && perks.hasPerk(HarvestPerks.FruitNinja.id) &&
+                    !com.randomperks.game.ResourceLimits.placedFruit(level, pos))
                     offer(GardenService.fruit(block), Use.SLICE, sword.item, time(sword))
                 if (state.`is`(BlockTags.LOGS) && pos !in stripped) {
                     val id = BuiltInRegistries.BLOCK.getKey(block)

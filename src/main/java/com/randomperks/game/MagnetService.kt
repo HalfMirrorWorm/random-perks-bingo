@@ -76,7 +76,7 @@ object MagnetService {
         if (!player.mayBuild() || !level.hasChunk(pos.x shr 4, pos.z shr 4) ||
             !level.worldBorder.isWithinBounds(pos) || !player.mayInteract(level, pos)) return null
         val state = level.getBlockState(pos)
-        if (!movable(state, state.getDestroySpeed(level, pos))) return null
+        if (!movable(state, state.getDestroySpeed(level, pos)) || ResourceLimits.placedFruit(level, pos)) return null
         if (!PlayerBlockBreakEvents.BEFORE.invoker().beforeBlockBreak(level, player, pos, state, null)) {
             PlayerBlockBreakEvents.CANCELED.invoker().onBlockBreakCanceled(level, player, pos, state, null)
             return null
@@ -142,6 +142,28 @@ object MagnetService {
     fun release(p: ServerPlayer, launch: Boolean) = drop(p.uuid, if (launch) p.lookAngle.scale(1.8) else Vec3.ZERO)
     fun clear() = grips.keys.toList().forEach { drop(it, Vec3.ZERO) }
 
+    /** 估算质心的抛物线，仅给操作者看，遇到未加载区块就停止。 */
+    private fun guide(p: ServerPlayer, e: Entity) {
+        val level = p.level()
+        var at = e.boundingBox.center
+        var v = p.lookAngle.scale(1.8)
+        val gravity = if (e is Mob) 0.08 else 0.04
+        for (step in 1..20) {
+            val end = at.add(v)
+            val cell = BlockPos.containing(end)
+            if (!level.hasChunk(cell.x shr 4, cell.z shr 4) || !level.isInsideBuildHeight(cell)) break
+            val hit = level.clip(net.minecraft.world.level.ClipContext(at, end,
+                net.minecraft.world.level.ClipContext.Block.COLLIDER, net.minecraft.world.level.ClipContext.Fluid.NONE, e))
+            val point = hit.location
+            val stop = hit.type == net.minecraft.world.phys.HitResult.Type.BLOCK
+            if (stop || step % 4 == 0) level.sendParticles(p, ParticleTypes.END_ROD, false, false,
+                point.x, point.y, point.z, if (stop) 5 else 1, 0.04, 0.04, 0.04, 0.0)
+            if (stop) break
+            at = end
+            v = v.add(0.0, -gravity, 0.0).scale(if (e is Mob) 0.91 else 0.98)
+        }
+    }
+
     fun register() {
         ServerEntityEvents.ENTITY_LOAD.register { entity, _ ->
             if (entity is FallingBlockEntity && entity.removeTag(FLOATING)) entity.isNoGravity = false
@@ -177,6 +199,7 @@ object MagnetService {
                     e.syncVelocity = true
                 }
                 e.resetFallDistance()
+                if (server.tickCount % 6 == 0) guide(player, e)
                 if (server.tickCount % 3 == 0) level.sendParticles(ParticleTypes.ELECTRIC_SPARK,
                     e.x, e.eyeY, e.z, 2, 0.15, 0.15, 0.15, 0.02)
             }

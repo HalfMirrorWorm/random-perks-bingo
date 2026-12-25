@@ -58,16 +58,30 @@ object GardenService {
         else -> null
     }
 
-    fun slice(p: ServerPlayer, block: Block) {
+    fun slice(p: ServerPlayer, pos: net.minecraft.core.BlockPos, block: Block) {
         val item = fruit(block) ?: return
-        if (p.isCreative || !p.mainHandItem.`is`(ItemTags.SWORDS)) return
+        if (p.isCreative || !p.mainHandItem.`is`(ItemTags.SWORDS) || ResourceLimits.placedFruit(p.level(), pos)) return
         PerkEffects.giveStack(p, ItemStack(item))
         RecapService.recordTrigger(p, HarvestPerks.FruitNinja.id)
     }
 
     private val seeds by lazy { listOf(Items.WHEAT_SEEDS, Items.PUMPKIN_SEEDS, Items.MELON_SEEDS,
         Items.BEETROOT_SEEDS, Items.TORCHFLOWER_SEEDS, Items.PITCHER_POD) }
-    private val previews = WeakHashMap<CraftingContainer, Boolean>()
+    private val previews = WeakHashMap<CraftingContainer, String>()
+
+    // 六种种子最多十五组。用玩家的对局存档固定未领取的结果，重排或换工作台都不重抽。
+    internal fun seedKey(grid: List<ItemStack>) = "hybrid:" + grid.filterNot { it.isEmpty }
+        .map { seeds.indexOf(it.item) }.sorted().joinToString("-")
+
+    private fun goal(p: ServerPlayer, pool: List<Item>): Item? {
+        val bingo = com.randomperks.hook.BingoCardAccess.current ?: return null
+        if (bingo.state.status != me.jfenn.bingo.api.data.BingoGameStatus.PLAYING) return null
+        val team = bingo.teams.values.firstOrNull { t -> t.players.any { it.uuid == p.uuid } } ?: return null
+        if (team.isFinished()) return null
+        val board = com.randomperks.game.cursor.cursorBoard(bingo.getCard(team) ?: return null, team, p)
+        return pool.filter { item -> board.needed(item) { p.inventory.countItem(it) } }
+            .maxByOrNull { board.priority[it] ?: 0 }
+    }
 
     internal fun options(grid: List<ItemStack>): List<Item> {
         val inputs = grid.filterNot { it.isEmpty }
@@ -82,8 +96,13 @@ object GardenService {
         if (!output.getItem(0).isEmpty || !RiskPerks.has(p, HarvestPerks.Crossbreed.id)) return
         val pool = options(grid.items).filter { it.isEnabled(p.level().enabledFeatures()) }
         if (pool.isEmpty()) return
-        val result = ItemStack(pool[p.random.nextInt(pool.size)])
-        previews[grid] = true
+        val memory = PerkStateManager.get(p.uuid)?.memory ?: return
+        val key = seedKey(grid.items)
+        val locked = memory[key]?.toIntOrNull()?.let { seeds.getOrNull(it) }?.takeIf { it in pool }
+        val chosen = locked ?: goal(p, pool) ?: pool[p.random.nextInt(pool.size)]
+        memory[key] = seeds.indexOf(chosen).toString()
+        val result = ItemStack(chosen)
+        previews[grid] = key
         output.setRecipeUsed(null)
         output.setItem(0, result)
         menu.setRemoteSlot(0, result)
@@ -93,7 +112,8 @@ object GardenService {
     // 无普通配方时原版会复制并退回全部输入。只对已产生杂交结果的网格禁用该回退。
     @JvmStatic
     fun take(p: ServerPlayer, grid: CraftingContainer): Boolean {
-        if (previews.remove(grid) != true) return false
+        val key = previews.remove(grid) ?: return false
+        PerkStateManager.get(p.uuid)?.memory?.remove(key)
         RecapService.recordTrigger(p, HarvestPerks.Crossbreed.id)
         return true
     }
@@ -101,7 +121,7 @@ object GardenService {
     fun revoke(p: ServerPlayer) {
         for (menu in listOfNotNull(p.inventoryMenu, p.containerMenu as? AbstractCraftingMenu).distinct()) {
             val grid = menu.inputGridSlots.first().container as? CraftingContainer ?: continue
-            if (previews.remove(grid) == true) {
+            if (previews.remove(grid) != null) {
                 menu.resultSlot.set(ItemStack.EMPTY)
                 menu.broadcastChanges()
             }

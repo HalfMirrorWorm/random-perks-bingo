@@ -903,7 +903,7 @@ object HarvestPerks {
         override val archetype = PerkArchetype.HARVEST
         override fun icon() = ItemStack(Items.GLISTERING_MELON_SLICE)
         override fun onBlockBreak(ctx: PerkContext, pos: BlockPos, blockState: BlockState) =
-            com.randomperks.game.GardenService.slice(ctx.player, blockState.block)
+            com.randomperks.game.GardenService.slice(ctx.player, pos, blockState.block)
     }
 
     fun registerAll() {

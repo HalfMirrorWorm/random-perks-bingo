@@ -182,6 +182,9 @@ object ClientPerkNetworking {
             }
         }
 
+        ClientPlayNetworking.registerGlobalReceiver(com.randomperks.network.WorkPreviewS2C.ID) { packet, context ->
+            context.client().execute { com.randomperks.client.ActionFeedback.preview = packet }
+        }
         ClientPlayNetworking.registerGlobalReceiver(NavigationS2C.ID) { packet, context ->
             context.client().execute { NavigatorRenderer.update(packet) }
         }
@@ -490,6 +493,7 @@ object ClientPerkNetworking {
         com.randomperks.client.render.XrayRenderer.clear()
         com.randomperks.client.render.SurfaceRoute.clear()
         com.randomperks.client.FieldInput.clear()
+        com.randomperks.client.ActionFeedback.preview = null
         NavigatorRenderer.clear()
         pendingChoices = 0
         currentOptions = null

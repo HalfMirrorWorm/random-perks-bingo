@@ -35,16 +35,19 @@ object MaterialRecovery {
         return main.first().copyWithCount(main.size)
     }
 
+    internal fun refund(player: ServerPlayer, stack: ItemStack): ItemStack? {
+        if (!stack.isDamageableItem || player.isCreative) return null
+        val ingot = ItemStack(Items.NETHERITE_INGOT)
+        if (stack.isValidRepairItem(ingot)) return ingot
+        val plan = DismantlingTableService.find(player, ItemStack(stack.item)) ?: return null
+        if (plan.result.count != 1) return null
+        return primary(stack, plan.grid)
+    }
+
     @JvmStatic
     fun broken(player: ServerPlayer, stack: ItemStack) {
-        if (!stack.isDamageableItem || player.isCreative ||
-            PerkStateManager.get(player.uuid)?.hasPerk(DelverPerks.Salvage.id) != true) return
-        val ingot = ItemStack(Items.NETHERITE_INGOT)
-        val refund = if (stack.isValidRepairItem(ingot)) ingot else {
-            val plan = DismantlingTableService.find(player, ItemStack(stack.item)) ?: return
-            if (plan.result.count != 1) return
-            primary(stack, plan.grid) ?: return
-        }
+        if (PerkStateManager.get(player.uuid)?.hasPerk(DelverPerks.Salvage.id) != true) return
+        val refund = refund(player, stack) ?: return
         PerkEffects.giveStack(player, refund)
         RecapService.recordTrigger(player, DelverPerks.Salvage.id)
     }

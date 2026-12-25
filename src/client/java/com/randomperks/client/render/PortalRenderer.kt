@@ -15,22 +15,40 @@ import kotlin.math.sin
 /** 在实际命中面上绘制有深度测试的椭圆门，外圈光弧随时间转动。 */
 object PortalRenderer {
     private var faces = emptyList<PortalFace>()
+    private var ghost: Pair<PortalFace, Boolean>? = null
+
+    private fun aim(client: net.minecraft.client.Minecraft): Pair<PortalFace, Boolean>? {
+        val p = client.player ?: return null
+        if (!com.randomperks.client.FieldInput.gunHeld() || p.isShiftKeyDown) return null
+        val hit = p.pick(64.0, 1f, false) as? net.minecraft.world.phys.BlockHitResult ?: return null
+        if (hit.type != net.minecraft.world.phys.HitResult.Type.BLOCK) return null
+        val up = if (hit.direction.axis == net.minecraft.core.Direction.Axis.Y) p.direction else net.minecraft.core.Direction.UP
+        val first = PortalFace(hit.blockPos, hit.direction, up, false)
+        for (face in listOf(first, first.copy(base = hit.blockPos.relative(up.opposite)))) {
+            if (PortalService.usable(p.level(), face) && faces.none { it.overlaps(face) }) return face to true
+        }
+        return first to false
+    }
+
     fun register() {
         ClientTickEvents.END_CLIENT_TICK.register { client ->
             faces = client.player?.let(PortalService::view).orEmpty()
+            ghost = aim(client)
         }
         LevelRenderEvents.COLLECT_SUBMITS.register { context ->
             val visible = faces
-            if (visible.isEmpty()) return@register
+            val preview = ghost
+            if (visible.isEmpty() && preview == null) return@register
             val camera = context.levelState().cameraRenderState.pos
             val phase = (System.nanoTime() % 3_000_000_000L) / 3_000_000_000.0 * PI * 2
             context.submitNodeCollector().submitCustomGeometry(PoseStack(), RenderTypes.debugQuads()) { _, v ->
+                if (preview != null) draw(v, preview.first, camera, phase, preview.second)
                 for (gate in visible) if (gate.distance(camera) > 0) draw(v, gate, camera, phase)
             }
         }
     }
 
-    private fun draw(v: VertexConsumer, gate: PortalFace, camera: Vec3, phase: Double) {
+    private fun draw(v: VertexConsumer, gate: PortalFace, camera: Vec3, phase: Double, preview: Boolean? = null) {
         val center = gate.center.subtract(camera)
         val tint = if (gate.orange) 0xFF791A else 0x1289FF
         val glow = if (gate.orange) 0xFFE79C else 0xA4FCFF
@@ -47,6 +65,13 @@ object PortalRenderer {
             fun band(r1: Double, r2: Double, depth: Double, c1: Int, c2: Int, alpha: Int) {
                 vertex(a, r1, depth, c1, alpha); vertex(a, r2, depth, c2, alpha)
                 vertex(b, r2, depth, c2, alpha); vertex(b, r1, depth, c1, alpha)
+            }
+            if (preview != null) {
+                if (preview || i % 3 != 0) {
+                    val color = if (preview) 0x79FFE1 else 0xFF675B
+                    band(0.93, 1.0, 0.035, color, color, 205)
+                }
+                continue
             }
             band(0.0, 0.78, 0.012, 0x08091A, core, 248)
             band(0.78, 0.94, 0.014, core, tint, 248)

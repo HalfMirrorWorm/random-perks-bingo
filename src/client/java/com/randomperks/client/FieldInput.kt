@@ -47,6 +47,31 @@ object FieldInput {
         preview = emptyList()
     }
 
+    internal fun lineCount() = if (drag != null) preview.size else null
+    private var carried = emptyList<BlockPos>()
+    private var blocked = false
+
+    private fun carryPreview(mc: Minecraft): List<BlockPos> {
+        val p = mc.player ?: return emptyList()
+        if (!p.isShiftKeyDown || mc.gui.screen() != null || !PerkControls.allowed(p) ||
+            !ClientPerkFlags.has("artisan_carry")) return emptyList()
+        val held = com.randomperks.game.CarryService.view(p)
+        if (held == 0) return emptyList()
+        val hit = mc.hitResult as? BlockHitResult ?: return emptyList()
+        if (hit.type != HitResult.Type.BLOCK) return emptyList()
+        val at = hit.blockPos.relative(hit.direction)
+        val level = p.level()
+        fun open(pos: BlockPos) = level.isInsideBuildHeight(pos) && level.worldBorder.isWithinBounds(pos) &&
+            level.getBlockState(pos).isAir && !p.boundingBox.intersects(AABB(pos))
+        blocked = !open(at)
+        if (held > 0) blocked = blocked || !level.getBlockState(at.below()).isFaceSturdy(level, at.below(), Direction.UP)
+        if (held != -2 && held != -4) return listOf(at)
+        val side = p.direction.opposite.clockWise
+        val second = at.relative(side).takeIf(::open) ?: at.relative(side.opposite)
+        blocked = blocked || !open(second)
+        return listOf(at, second)
+    }
+
     private fun send(action: Int) {
         if (ClientPlayNetworking.canSend(MagnetAction.ID)) ClientPlayNetworking.send(MagnetAction(action))
     }
@@ -199,9 +224,13 @@ object FieldInput {
     }
 
     fun register() {
-        ClientTickEvents.END_CLIENT_TICK.register { tick(it) }
+        ClientTickEvents.END_CLIENT_TICK.register {
+            tick(it)
+            carried = if (drag == null) carryPreview(it) else emptyList()
+        }
         LevelRenderEvents.COLLECT_SUBMITS.register { context ->
-            val cells = preview
+            val cells = preview.ifEmpty { carried }
+            val invalid = carried.isNotEmpty() && blocked
             if (cells.isEmpty()) return@register
             val camera = context.levelState().cameraRenderState.pos
             context.submitNodeCollector().submitCustomGeometry(PoseStack(), RenderTypes.debugQuads()) { _, v ->
@@ -211,7 +240,7 @@ object FieldInput {
                     fun corner(mask: Int) {
                         fun d(bit: Int) = if (mask and bit == 0) -half else half
                         v.addVertex((base.x + d(1)).toFloat(), (base.y + d(2)).toFloat(), (base.z + d(4)).toFloat())
-                            .setColor(90, 240, 205, 70)
+                            .setColor(if (invalid) 0x58FF675B else 0x465AF0CD)
                     }
                     for (mask in faces) corner(mask)
                 }
